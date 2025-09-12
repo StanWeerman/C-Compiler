@@ -1,0 +1,134 @@
+use regex::Regex;
+
+#[derive(Clone, Debug)]
+pub enum Token {
+    Identifier(String),
+    Constant(i64),
+    Keyword(Keyword),
+    Operator(Operator),
+}
+
+impl PartialEq for Token {
+    fn eq(&self, other: &Self) -> bool {
+        return if std::mem::discriminant(self) == std::mem::discriminant(other) {
+            match self {
+                Token::Keyword(keyword) => {
+                    if let Token::Keyword(other) = other {
+                        keyword == other
+                    } else {
+                        false
+                    }
+                }
+                Token::Operator(operator) => {
+                    if let Token::Operator(other) = other {
+                        operator == other
+                    } else {
+                        false
+                    }
+                }
+                _ => true,
+            }
+        } else {
+            false
+        };
+    }
+}
+
+pub fn new_token(token: &Token, contents: &str) -> Token {
+    match token {
+        Token::Identifier(_) => Token::Identifier(String::from(contents)),
+        Token::Constant(_) => Token::Constant(contents.parse().expect("Not a valid int")),
+        _ => token.clone(),
+    }
+}
+
+pub fn get_regex(token: &Token) -> Regex {
+    match token {
+        Token::Identifier(_) => Regex::new(r#"[a-zA-Z_]\w*\b"#).unwrap(),
+        Token::Constant(_) => Regex::new(r#"[0-9]+\b"#).unwrap(),
+        Token::Keyword(k) => match k {
+            Keyword::Int => Regex::new(r#"int\b"#).unwrap(),
+            Keyword::Void => Regex::new(r#"void\b"#).unwrap(),
+            Keyword::Return => Regex::new(r#"return\b"#).unwrap(),
+        },
+        Token::Operator(o) => match o {
+            Operator::Complement => Regex::new(r#"~"#).unwrap(),
+            Operator::Negation => Regex::new(r#"-"#).unwrap(),
+            Operator::Decrement => Regex::new(r#"--"#).unwrap(),
+            Operator::OpenParenthesis => Regex::new(r#"\("#).unwrap(),
+            Operator::CloseParenthesis => Regex::new(r#"\)"#).unwrap(),
+            Operator::OpenBrace => Regex::new(r#"\{"#).unwrap(),
+            Operator::CloseBrace => Regex::new(r#"\}"#).unwrap(),
+            Operator::Semicolon => Regex::new(r#"\;"#).unwrap(),
+        },
+    }
+}
+
+pub fn get_token_regexes() -> Vec<Token> {
+    vec![
+        Token::Constant(0),
+        Token::Keyword(Keyword::Int),
+        Token::Keyword(Keyword::Void),
+        Token::Keyword(Keyword::Return),
+        Token::Operator(Operator::Complement),
+        Token::Operator(Operator::Negation),
+        Token::Operator(Operator::Decrement),
+        Token::Operator(Operator::OpenParenthesis),
+        Token::Operator(Operator::CloseParenthesis),
+        Token::Operator(Operator::OpenBrace),
+        Token::Operator(Operator::CloseBrace),
+        Token::Operator(Operator::Semicolon),
+        Token::Identifier(String::new()),
+    ]
+}
+
+// impl Token {
+//     pub fn get_regex(&self) -> Regex {
+//         match self {
+//             Token::Identifier(_) => Regex::new(r#"[a-zA-Z_]\w*\b"#).unwrap(),
+//             Token::Constant(_) => Regex::new(r#"[0-9]+\b"#).unwrap(),
+//             Token::Keyword(k) => k.get_regex(),
+//             Token::Operator(o) => o.get_regex(),
+//         }
+//     }
+// }
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Keyword {
+    Int,
+    Void,
+    Return,
+}
+// impl Keyword {
+//     pub fn get_regex(&self) -> Regex {
+//         match self {
+//             Keyword::Int => Regex::new(r#"int\b"#).unwrap(),
+//             Keyword::Void => Regex::new(r#"void\b"#).unwrap(),
+//             Keyword::Return => Regex::new(r#"return\b"#).unwrap(),
+//         }
+//     }
+// }
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Operator {
+    OpenParenthesis,
+    CloseParenthesis,
+    OpenBrace,
+    CloseBrace,
+    Semicolon,
+    Complement,
+    Negation,
+    Decrement,
+}
+
+// impl Operator {
+//     pub fn get_regex(&self) -> Regex {
+//         match self {
+//             Operator::OpenParenthesis => Regex::new(r#"\("#).unwrap(),
+//             Operator::CloseParenthesis => Regex::new(r#"\)"#).unwrap(),
+//             Operator::OpenBrace => Regex::new(r#"\{"#).unwrap(),
+//             Operator::CloseBrace => Regex::new(r#"\}"#).unwrap(),
+//             Operator::Semicolon => Regex::new(r#"\;"#).unwrap(),
+//         }
+//     }
+// }
