@@ -1,6 +1,10 @@
-use std::{collections::VecDeque, fmt};
+use std::{
+    collections::VecDeque,
+    fmt,
+    rc::{Rc, Weak},
+};
 
-use crate::compiler::lexer::token::{Keyword, Operator, Token};
+use crate::compiler::lexer::token::{Keyword, Operator, Punctuation, Token};
 
 // Check only
 pub fn expect(expected: Token, tokens: &mut VecDeque<Token>) {
@@ -45,12 +49,12 @@ impl FunctionAST {
     pub fn parse(tokens: &mut VecDeque<Token>) -> FunctionAST {
         let ret_type = Type::parse(tokens);
         let name = IdentifierAST::parse(tokens);
-        expect(Token::Operator(Operator::OpenParenthesis), tokens);
+        expect(Token::Punctuation(Punctuation::OpenParenthesis), tokens);
         expect(Token::Keyword(Keyword::Void), tokens);
-        expect(Token::Operator(Operator::CloseParenthesis), tokens);
-        expect(Token::Operator(Operator::OpenBrace), tokens);
+        expect(Token::Punctuation(Punctuation::CloseParenthesis), tokens);
+        expect(Token::Punctuation(Punctuation::OpenBrace), tokens);
         let body = StatementAST::parse(tokens);
-        expect(Token::Operator(Operator::CloseBrace), tokens);
+        expect(Token::Punctuation(Punctuation::CloseBrace), tokens);
         FunctionAST::Function {
             ret_type,
             name,
@@ -103,7 +107,7 @@ impl StatementAST {
         } else {
             panic!();
         };
-        expect(Token::Operator(Operator::Semicolon), tokens);
+        expect(Token::Punctuation(Punctuation::Semicolon), tokens);
         return_val
     }
 }
@@ -111,36 +115,68 @@ impl StatementAST {
 // #[derive(Debug)]
 pub enum ExpressionAST {
     Constant(Type),
+    UnaryOperator(OperatorAST, Rc<ExpressionAST>),
 }
 
 impl fmt::Debug for ExpressionAST {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Constant(val) => write!(f, "Constant({:?})", val),
+            Self::UnaryOperator(op, exp) => write!(f, "UnaryOperator({:?}), {:?}", op, exp),
         }
     }
 }
 
 impl ExpressionAST {
     pub fn parse(tokens: &mut VecDeque<Token>) -> ExpressionAST {
-        let return_val = if let Some(token) = tokens.pop_front() {
-            match token {
-                Token::Constant(val) => {
-                    let inside = Type::get_int(val);
-                    ExpressionAST::Constant(inside)
-                }
-                _ => panic!("Not an Expression:'{:?}'", token),
-            }
+        let token = tokens.front();
+        let token = if token.is_none() {
+            panic!("End of file early");
         } else {
-            panic!("Bad Expression");
+            token.unwrap().clone()
         };
-        return return_val;
+
+        if let Token::Constant(_) = token {
+            let inside = Type::parse(tokens);
+            return ExpressionAST::Constant(inside);
+        } else if let Token::Operator(_) = token {
+            let op = OperatorAST::parse(tokens);
+            let inner_exp = Rc::new(ExpressionAST::parse(tokens));
+            return ExpressionAST::UnaryOperator(op, inner_exp);
+        } else if token == Token::Punctuation(Punctuation::OpenParenthesis) {
+            tokens.pop_front();
+            let inner_exp = ExpressionAST::parse(tokens);
+            expect(Token::Punctuation(Punctuation::CloseParenthesis), tokens);
+            return inner_exp;
+        } else {
+            panic!("Malformed Expression")
+        }
+
+        // let return_val = if let Some(token) = tokens.pop_front() {
+        //     match token {
+        //         Token::Constant(val) => {
+        //             let inside = Type::get_int(val);
+        //             ExpressionAST::Constant(inside)
+        //         }
+        //         Token::Operator(op) => {
+        //             let op = OperatorAST::get_operator(op);
+        //             expect(Token::Punctuation(Punctuation::OpenParenthesis), tokens);
+        //             let exp = Rc::new(ExpressionAST::parse(tokens));
+        //             expect(Token::Punctuation(Punctuation::CloseParenthesis), tokens);
+        //             ExpressionAST::UnaryOperator(op, exp)
+        //         }
+        //         _ => panic!("Not an Expression:'{:?}'", token),
+        //     }
+        // } else {
+        //     panic!("Bad Expression");
+        // };
+        // return return_val;
     }
 }
 
 // #[derive(Debug)]
 pub enum Type {
-    Int(i64),
+    Int(i32),
 }
 
 impl fmt::Debug for Type {
@@ -152,14 +188,33 @@ impl fmt::Debug for Type {
 }
 
 impl Type {
-    pub fn get_int(val: i64) -> Type {
-        Type::Int(val)
-    }
     pub fn parse(tokens: &mut VecDeque<Token>) -> Type {
         let return_val = if let Some(token) = tokens.pop_front() {
             match token {
                 Token::Keyword(Keyword::Int) => Type::Int(0),
+                Token::Constant(val) => Type::Int(val),
                 _ => panic!("Not a type:'{:?}'", token),
+            }
+        } else {
+            panic!("End of file too soon");
+        };
+        return return_val;
+    }
+}
+
+#[derive(Debug)]
+pub enum OperatorAST {
+    Complement,
+    Negate,
+}
+
+impl OperatorAST {
+    pub fn parse(tokens: &mut VecDeque<Token>) -> OperatorAST {
+        let return_val = if let Some(token) = tokens.pop_front() {
+            match token {
+                Token::Operator(Operator::Complement) => OperatorAST::Complement,
+                Token::Operator(Operator::Negate) => OperatorAST::Negate,
+                _ => panic!("Not an operator:'{:?}'", token),
             }
         } else {
             panic!("End of file too soon");

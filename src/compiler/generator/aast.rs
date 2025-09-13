@@ -134,7 +134,7 @@ impl InstructionAAST {
 
 #[derive(Debug)]
 pub enum OperandAAST {
-    Imm(i64),
+    Imm(i32),
     Register,
 }
 impl OperandAAST {
@@ -143,6 +143,7 @@ impl OperandAAST {
             ExpressionAST::Constant(val) => match val {
                 Type::Int(val) => OperandAAST::Imm(*val),
             },
+            ExpressionAST::UnaryOperator(op, exp) => todo!(),
         }
     }
 

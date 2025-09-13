@@ -3,8 +3,9 @@ use regex::Regex;
 #[derive(Clone, Debug)]
 pub enum Token {
     Identifier(String),
-    Constant(i64),
+    Constant(i32),
     Keyword(Keyword),
+    Punctuation(Punctuation),
     Operator(Operator),
 }
 
@@ -51,15 +52,17 @@ pub fn get_regex(token: &Token) -> Regex {
             Keyword::Void => Regex::new(r#"void\b"#).unwrap(),
             Keyword::Return => Regex::new(r#"return\b"#).unwrap(),
         },
+        Token::Punctuation(p) => match p {
+            Punctuation::OpenParenthesis => Regex::new(r#"\("#).unwrap(),
+            Punctuation::CloseParenthesis => Regex::new(r#"\)"#).unwrap(),
+            Punctuation::OpenBrace => Regex::new(r#"\{"#).unwrap(),
+            Punctuation::CloseBrace => Regex::new(r#"\}"#).unwrap(),
+            Punctuation::Semicolon => Regex::new(r#"\;"#).unwrap(),
+        },
         Token::Operator(o) => match o {
             Operator::Complement => Regex::new(r#"~"#).unwrap(),
-            Operator::Negation => Regex::new(r#"-"#).unwrap(),
+            Operator::Negate => Regex::new(r#"-"#).unwrap(),
             Operator::Decrement => Regex::new(r#"--"#).unwrap(),
-            Operator::OpenParenthesis => Regex::new(r#"\("#).unwrap(),
-            Operator::CloseParenthesis => Regex::new(r#"\)"#).unwrap(),
-            Operator::OpenBrace => Regex::new(r#"\{"#).unwrap(),
-            Operator::CloseBrace => Regex::new(r#"\}"#).unwrap(),
-            Operator::Semicolon => Regex::new(r#"\;"#).unwrap(),
         },
     }
 }
@@ -71,13 +74,13 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Keyword(Keyword::Void),
         Token::Keyword(Keyword::Return),
         Token::Operator(Operator::Complement),
-        Token::Operator(Operator::Negation),
+        Token::Operator(Operator::Negate),
         Token::Operator(Operator::Decrement),
-        Token::Operator(Operator::OpenParenthesis),
-        Token::Operator(Operator::CloseParenthesis),
-        Token::Operator(Operator::OpenBrace),
-        Token::Operator(Operator::CloseBrace),
-        Token::Operator(Operator::Semicolon),
+        Token::Punctuation(Punctuation::OpenParenthesis),
+        Token::Punctuation(Punctuation::CloseParenthesis),
+        Token::Punctuation(Punctuation::OpenBrace),
+        Token::Punctuation(Punctuation::CloseBrace),
+        Token::Punctuation(Punctuation::Semicolon),
         Token::Identifier(String::new()),
     ]
 }
@@ -110,14 +113,18 @@ pub enum Keyword {
 // }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Operator {
+pub enum Punctuation {
     OpenParenthesis,
     CloseParenthesis,
     OpenBrace,
     CloseBrace,
     Semicolon,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Operator {
     Complement,
-    Negation,
+    Negate,
     Decrement,
 }
 

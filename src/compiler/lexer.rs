@@ -6,11 +6,9 @@ use std::{
     io::{BufRead, BufReader},
 };
 
-use regex::Regex;
-
 use crate::compiler::{
     Options,
-    lexer::token::{Keyword, Operator, Token, get_regex, get_token_regexes, new_token},
+    lexer::token::{Token, get_regex, get_token_regexes, new_token},
 };
 
 pub struct Lexer {}
