@@ -1,0 +1,138 @@
+use core::fmt;
+use std::{
+    fs::File,
+    io::{BufWriter, Write},
+};
+
+use crate::compiler::parser::ast::{
+    AST, ExpressionAST, FunctionAST, IdentifierAST, OperatorAST, StatementAST, Type,
+};
+
+#[derive(Debug)]
+pub enum TAC {
+    Program(FunctionTAC),
+}
+
+impl TAC {
+    pub fn tack(ast: &AST) -> TAC {
+        match ast {
+            AST::Program(function) => TAC::Program(FunctionTAC::tack(function)),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum FunctionTAC {
+    Function {
+        name: IdentifierTAC,
+        instructions: Vec<InstructionTAC>,
+    },
+}
+
+impl FunctionTAC {
+    pub fn tack(function: &FunctionAST) -> FunctionTAC {
+        match function {
+            FunctionAST::Function {
+                name,
+                body,
+                ret_type,
+            } => FunctionTAC::Function {
+                name: IdentifierTAC::tack(name),
+                instructions: InstructionTAC::tack_all(body),
+            },
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum IdentifierTAC {
+    Identifier(String),
+}
+
+impl IdentifierTAC {
+    fn tack(identifier: &IdentifierAST) -> IdentifierTAC {
+        match identifier {
+            IdentifierAST::Identifier(name) => IdentifierTAC::Identifier(name.clone()),
+        }
+    }
+}
+
+#[derive()]
+pub enum InstructionTAC {
+    // Op, src, dst
+    Unary(OperatorTAC, ValueTAC, ValueTAC),
+    Return(ValueTAC),
+}
+
+impl InstructionTAC {
+    fn tack_all(statement: &StatementAST) -> Vec<InstructionTAC> {
+        let mut reg_count = 0;
+        let mut instructions = Vec::new();
+        match statement {
+            StatementAST::Return(expression) => {
+                let ret = InstructionTAC::tack(expression, &mut instructions, &mut reg_count);
+                instructions.push(InstructionTAC::Return((ret)));
+            }
+        };
+        return instructions;
+    }
+    fn tack(
+        expression: &ExpressionAST,
+        instructions: &mut Vec<InstructionTAC>,
+        reg_count: &mut usize,
+    ) -> ValueTAC {
+        match expression {
+            ExpressionAST::Constant(val_type) => ValueTAC::Constant(get_value(val_type)),
+            ExpressionAST::UnaryOperator(op, exp) => {
+                let src = InstructionTAC::tack(exp, instructions, reg_count);
+
+                let dst_name = make_temporary(reg_count);
+                let dst = ValueTAC::Var(dst_name);
+                let tacky_op = OperatorTAC::tack(op);
+                instructions.push(InstructionTAC::Unary(tacky_op, src, dst.clone()));
+                return dst;
+            }
+        }
+    }
+}
+
+impl fmt::Debug for InstructionTAC {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unary(op, src, dst) => write!(f, "Unary({:?}, {:?}, {:?})", op, src, dst),
+            Self::Return(name) => write!(f, "Return({:?})", name),
+        }
+    }
+}
+
+pub fn make_temporary(reg_value: &mut usize) -> String {
+    let ret = format!("tmp.{}", reg_value);
+    *reg_value += 1;
+    ret
+}
+
+pub fn get_value(operator: &Type) -> i32 {
+    match operator {
+        Type::Int(val) => *val,
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum ValueTAC {
+    Constant(i32),
+    Var(String),
+}
+
+#[derive(Debug)]
+pub enum OperatorTAC {
+    Complement,
+    Negate,
+}
+impl OperatorTAC {
+    fn tack(operator: &OperatorAST) -> OperatorTAC {
+        match operator {
+            OperatorAST::Complement => OperatorTAC::Complement,
+            OperatorAST::Negate => OperatorTAC::Negate,
+        }
+    }
+}

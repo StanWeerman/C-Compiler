@@ -2,10 +2,13 @@ pub mod emitter;
 pub mod generator;
 pub mod lexer;
 pub mod parser;
+pub mod tacker;
 
 use std::{ffi::OsStr, path::PathBuf, process::Command};
 
-use crate::compiler::{emitter::Emitter, generator::Generator, lexer::Lexer, parser::Parser};
+use crate::compiler::{
+    emitter::Emitter, generator::Generator, lexer::Lexer, parser::Parser, tacker::Tacker,
+};
 
 pub struct Driver {
     options: Options,
@@ -32,6 +35,7 @@ impl Driver {
                 option = match arg.as_str() {
                     "--lex" => DriverOption::Lex,
                     "--parse" => DriverOption::Parse,
+                    "--tacky" => DriverOption::Tacky,
                     "--codegen" => DriverOption::Codegen,
                     "-S" => DriverOption::Lex,
                     _ => DriverOption::Full,
@@ -66,9 +70,16 @@ impl Driver {
             return;
         }
 
+        // TACKY (Three-Address_Code) TACKING (Generation)
+        let mut tacker = Tacker::new();
+        let mut tac = tacker.tack(&ast);
+        if self.options.option == DriverOption::Tacky {
+            return;
+        }
+
         // Assembly Generation
         let mut generator = Generator::new();
-        let mut aast = generator.generate(&ast);
+        let mut aast = generator.generate(&tac);
         if self.options.option == DriverOption::Codegen {
             return;
         }
@@ -112,6 +123,7 @@ pub enum DriverOption {
     Full,
     Lex,
     Parse,
+    Tacky,
     Codegen,
     S,
 }
