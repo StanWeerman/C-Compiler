@@ -100,7 +100,7 @@ impl StatementAST {
         let return_val = if let Some(token) = tokens.pop_front() {
             match token {
                 Token::Keyword(Keyword::Return) => {
-                    StatementAST::Return(ExpressionAST::parse(tokens))
+                    StatementAST::Return(ExpressionAST::parse_expression(tokens, 0))
                 }
                 _ => panic!("Uknown Statement"),
             }
@@ -115,7 +115,8 @@ impl StatementAST {
 // #[derive(Debug)]
 pub enum ExpressionAST {
     Constant(Type),
-    UnaryOperator(OperatorAST, Rc<ExpressionAST>),
+    UnaryOperator(UnOperatorAST, Rc<ExpressionAST>),
+    BinaryOperator(BinOperatorAST, Rc<ExpressionAST>, Rc<ExpressionAST>),
 }
 
 impl fmt::Debug for ExpressionAST {
@@ -123,12 +124,15 @@ impl fmt::Debug for ExpressionAST {
         match self {
             Self::Constant(val) => write!(f, "Constant({:?})", val),
             Self::UnaryOperator(op, exp) => write!(f, "UnaryOperator({:?}), {:?}", op, exp),
+            Self::BinaryOperator(op, left, right) => {
+                write!(f, "({:?} UnaryOperator({:?}), {:?})", left, op, right)
+            }
         }
     }
 }
 
 impl ExpressionAST {
-    pub fn parse(tokens: &mut VecDeque<Token>) -> ExpressionAST {
+    pub fn parse_factor(tokens: &mut VecDeque<Token>) -> ExpressionAST {
         let token = tokens.front();
         let token = if token.is_none() {
             panic!("End of file early");
@@ -139,38 +143,51 @@ impl ExpressionAST {
         if let Token::Constant(_) = token {
             let inside = Type::parse(tokens);
             return ExpressionAST::Constant(inside);
-        } else if let Token::Operator(_) = token {
-            let op = OperatorAST::parse(tokens);
-            let inner_exp = Rc::new(ExpressionAST::parse(tokens));
+        } else if Token::Operator(Operator::Complement) == token
+            || Token::Operator(Operator::Negate) == token
+        {
+            let op = UnOperatorAST::parse(tokens);
+            let inner_exp = Rc::new(ExpressionAST::parse_factor(tokens));
             return ExpressionAST::UnaryOperator(op, inner_exp);
         } else if token == Token::Punctuation(Punctuation::OpenParenthesis) {
             tokens.pop_front();
-            let inner_exp = ExpressionAST::parse(tokens);
+            let inner_exp = ExpressionAST::parse_expression(tokens, 0);
             expect(Token::Punctuation(Punctuation::CloseParenthesis), tokens);
             return inner_exp;
         } else {
             panic!("Malformed Expression")
         }
+    }
 
-        // let return_val = if let Some(token) = tokens.pop_front() {
-        //     match token {
-        //         Token::Constant(val) => {
-        //             let inside = Type::get_int(val);
-        //             ExpressionAST::Constant(inside)
-        //         }
-        //         Token::Operator(op) => {
-        //             let op = OperatorAST::get_operator(op);
-        //             expect(Token::Punctuation(Punctuation::OpenParenthesis), tokens);
-        //             let exp = Rc::new(ExpressionAST::parse(tokens));
-        //             expect(Token::Punctuation(Punctuation::CloseParenthesis), tokens);
-        //             ExpressionAST::UnaryOperator(op, exp)
-        //         }
-        //         _ => panic!("Not an Expression:'{:?}'", token),
-        //     }
-        // } else {
-        //     panic!("Bad Expression");
-        // };
-        // return return_val;
+    pub fn parse_expression(tokens: &mut VecDeque<Token>, min_prec: usize) -> ExpressionAST {
+        let mut left = ExpressionAST::parse_factor(tokens);
+
+        let token = tokens.front();
+        let mut token = if token.is_none() {
+            panic!("End of file early");
+        } else {
+            token.unwrap().clone()
+        };
+
+        while let Token::Operator(op) = &token {
+            if op.get_precedence() >= min_prec {
+                let op_ast = BinOperatorAST::parse(tokens);
+                println!("token: {:?}, Prec: {}", op_ast, op.get_precedence() + 1);
+
+                let right = ExpressionAST::parse_expression(tokens, op.get_precedence() + 1);
+                left = ExpressionAST::BinaryOperator(op_ast, Rc::new(left), Rc::new(right));
+
+                let token_new = tokens.front();
+                token = if token_new.is_none() {
+                    panic!("End of file early");
+                } else {
+                    token_new.unwrap().clone()
+                };
+            } else {
+                break;
+            }
+        }
+        left
     }
 }
 
@@ -203,18 +220,45 @@ impl Type {
 }
 
 #[derive(Debug)]
-pub enum OperatorAST {
+pub enum UnOperatorAST {
     Complement,
     Negate,
 }
 
-impl OperatorAST {
-    pub fn parse(tokens: &mut VecDeque<Token>) -> OperatorAST {
+impl UnOperatorAST {
+    pub fn parse(tokens: &mut VecDeque<Token>) -> UnOperatorAST {
         let return_val = if let Some(token) = tokens.pop_front() {
             match token {
-                Token::Operator(Operator::Complement) => OperatorAST::Complement,
-                Token::Operator(Operator::Negate) => OperatorAST::Negate,
-                _ => panic!("Not an operator:'{:?}'", token),
+                Token::Operator(Operator::Complement) => UnOperatorAST::Complement,
+                Token::Operator(Operator::Negate) => UnOperatorAST::Negate,
+                _ => panic!("Not a unary operator:'{:?}'", token),
+            }
+        } else {
+            panic!("End of file too soon");
+        };
+        return return_val;
+    }
+}
+
+#[derive(Debug)]
+pub enum BinOperatorAST {
+    Add,
+    Sub,
+    Mult,
+    Div,
+    Rem,
+}
+
+impl BinOperatorAST {
+    pub fn parse(tokens: &mut VecDeque<Token>) -> BinOperatorAST {
+        let return_val = if let Some(token) = tokens.pop_front() {
+            match token {
+                Token::Operator(Operator::Negate) => BinOperatorAST::Sub,
+                Token::Operator(Operator::Add) => BinOperatorAST::Add,
+                Token::Operator(Operator::Mult) => BinOperatorAST::Mult,
+                Token::Operator(Operator::Div) => BinOperatorAST::Div,
+                Token::Operator(Operator::Rem) => BinOperatorAST::Rem,
+                _ => panic!("Not a binary operator:'{:?}'", token),
             }
         } else {
             panic!("End of file too soon");

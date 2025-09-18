@@ -27,6 +27,13 @@ impl PartialEq for Token {
                         false
                     }
                 }
+                Token::Punctuation(punctuation) => {
+                    if let Token::Punctuation(other) = other {
+                        punctuation == other
+                    } else {
+                        false
+                    }
+                }
                 _ => true,
             }
         } else {
@@ -63,6 +70,10 @@ pub fn get_regex(token: &Token) -> Regex {
             Operator::Complement => Regex::new(r#"~"#).unwrap(),
             Operator::Negate => Regex::new(r#"-"#).unwrap(),
             Operator::Decrement => Regex::new(r#"--"#).unwrap(),
+            Operator::Add => Regex::new(r#"\+"#).unwrap(),
+            Operator::Mult => Regex::new(r#"\*"#).unwrap(),
+            Operator::Div => Regex::new(r#"\/"#).unwrap(),
+            Operator::Rem => Regex::new(r#"\%"#).unwrap(),
         },
     }
 }
@@ -75,6 +86,10 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Keyword(Keyword::Return),
         Token::Operator(Operator::Complement),
         Token::Operator(Operator::Negate),
+        Token::Operator(Operator::Add),
+        Token::Operator(Operator::Mult),
+        Token::Operator(Operator::Div),
+        Token::Operator(Operator::Rem),
         Token::Operator(Operator::Decrement),
         Token::Punctuation(Punctuation::OpenParenthesis),
         Token::Punctuation(Punctuation::CloseParenthesis),
@@ -125,7 +140,24 @@ pub enum Punctuation {
 pub enum Operator {
     Complement,
     Negate,
+    Add,
+    Mult,
+    Div,
+    Rem,
     Decrement,
+}
+
+impl Operator {
+    pub fn get_precedence(&self) -> usize {
+        match self {
+            Operator::Add => 45,
+            Operator::Negate => 45,
+            Operator::Mult => 50,
+            Operator::Div => 50,
+            Operator::Rem => 50,
+            _ => 0,
+        }
+    }
 }
 
 // impl Operator {

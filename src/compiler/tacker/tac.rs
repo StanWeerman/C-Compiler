@@ -1,11 +1,8 @@
 use core::fmt;
-use std::{
-    fs::File,
-    io::{BufWriter, Write},
-};
 
 use crate::compiler::parser::ast::{
-    AST, ExpressionAST, FunctionAST, IdentifierAST, OperatorAST, StatementAST, Type,
+    AST, BinOperatorAST, ExpressionAST, FunctionAST, IdentifierAST, StatementAST, Type,
+    UnOperatorAST,
 };
 
 #[derive(Debug)]
@@ -60,7 +57,9 @@ impl IdentifierTAC {
 #[derive()]
 pub enum InstructionTAC {
     // Op, src, dst
-    Unary(OperatorTAC, ValueTAC, ValueTAC),
+    Unary(UnOperatorTAC, ValueTAC, ValueTAC),
+    // Op, src1, src2, dst
+    Binary(BinOperatorTAC, ValueTAC, ValueTAC, ValueTAC),
     Return(ValueTAC),
 }
 
@@ -88,8 +87,25 @@ impl InstructionTAC {
 
                 let dst_name = make_temporary(reg_count);
                 let dst = ValueTAC::Var(dst_name);
-                let tacky_op = OperatorTAC::tack(op);
+                let tacky_op = UnOperatorTAC::tack(op);
                 instructions.push(InstructionTAC::Unary(tacky_op, src, dst.clone()));
+                return dst;
+            }
+            ExpressionAST::BinaryOperator(op, exp_1, exp_2) => {
+                let value_1 = InstructionTAC::tack(exp_1, instructions, reg_count);
+                let value_2 = InstructionTAC::tack(exp_2, instructions, reg_count);
+
+                let dst_name = make_temporary(reg_count);
+                let dst = ValueTAC::Var(dst_name);
+
+                let tacky_op = BinOperatorTAC::tack(op);
+                instructions.push(InstructionTAC::Binary(
+                    tacky_op,
+                    value_1,
+                    value_2,
+                    dst.clone(),
+                ));
+
                 return dst;
             }
         }
@@ -100,6 +116,9 @@ impl fmt::Debug for InstructionTAC {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Unary(op, src, dst) => write!(f, "Unary({:?}, {:?}, {:?})", op, src, dst),
+            Self::Binary(op, v1, v2, dst) => {
+                write!(f, "({:? } Binary {:?}, {:?}, {:?})", v1, op, v2, dst)
+            }
             Self::Return(name) => write!(f, "Return({:?})", name),
         }
     }
@@ -124,15 +143,35 @@ pub enum ValueTAC {
 }
 
 #[derive(Debug)]
-pub enum OperatorTAC {
+pub enum UnOperatorTAC {
     Complement,
     Negate,
 }
-impl OperatorTAC {
-    fn tack(operator: &OperatorAST) -> OperatorTAC {
+impl UnOperatorTAC {
+    fn tack(operator: &UnOperatorAST) -> UnOperatorTAC {
         match operator {
-            OperatorAST::Complement => OperatorTAC::Complement,
-            OperatorAST::Negate => OperatorTAC::Negate,
+            UnOperatorAST::Complement => UnOperatorTAC::Complement,
+            UnOperatorAST::Negate => UnOperatorTAC::Negate,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum BinOperatorTAC {
+    Add,
+    Sub,
+    Mult,
+    Div,
+    Rem,
+}
+impl BinOperatorTAC {
+    fn tack(operator: &BinOperatorAST) -> BinOperatorTAC {
+        match operator {
+            BinOperatorAST::Add => BinOperatorTAC::Add,
+            BinOperatorAST::Sub => BinOperatorTAC::Sub,
+            BinOperatorAST::Mult => BinOperatorTAC::Mult,
+            BinOperatorAST::Div => BinOperatorTAC::Div,
+            BinOperatorAST::Rem => BinOperatorTAC::Rem,
         }
     }
 }
