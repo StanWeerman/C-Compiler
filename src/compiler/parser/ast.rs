@@ -145,6 +145,7 @@ impl ExpressionAST {
             return ExpressionAST::Constant(inside);
         } else if Token::Operator(Operator::Complement) == token
             || Token::Operator(Operator::Negate) == token
+            || Token::Operator(Operator::Not) == token
         {
             let op = UnOperatorAST::parse(tokens);
             let inner_exp = Rc::new(ExpressionAST::parse_factor(tokens));
@@ -223,6 +224,7 @@ impl Type {
 pub enum UnOperatorAST {
     Complement,
     Negate,
+    Not,
 }
 
 impl UnOperatorAST {
@@ -231,6 +233,7 @@ impl UnOperatorAST {
             match token {
                 Token::Operator(Operator::Complement) => UnOperatorAST::Complement,
                 Token::Operator(Operator::Negate) => UnOperatorAST::Negate,
+                Token::Operator(Operator::Not) => UnOperatorAST::Not,
                 _ => panic!("Not a unary operator:'{:?}'", token),
             }
         } else {
@@ -252,6 +255,14 @@ pub enum BinOperatorAST {
     Xor,
     Left,
     Right,
+    LogicAnd,
+    LogicOr,
+    Equal,
+    NotEqual,
+    Less,
+    Great,
+    LessEqual,
+    GreatEqual,
 }
 
 impl BinOperatorAST {
@@ -268,6 +279,16 @@ impl BinOperatorAST {
                 Token::Operator(Operator::Xor) => BinOperatorAST::Xor,
                 Token::Operator(Operator::Left) => BinOperatorAST::Left,
                 Token::Operator(Operator::Right) => BinOperatorAST::Right,
+
+                Token::Operator(Operator::LogicAnd) => BinOperatorAST::LogicAnd,
+                Token::Operator(Operator::LogicOr) => BinOperatorAST::LogicOr,
+                Token::Operator(Operator::Equal) => BinOperatorAST::Equal,
+                Token::Operator(Operator::NotEqual) => BinOperatorAST::NotEqual,
+                Token::Operator(Operator::Less) => BinOperatorAST::Less,
+                Token::Operator(Operator::Great) => BinOperatorAST::Great,
+                Token::Operator(Operator::LessEqual) => BinOperatorAST::LessEqual,
+                Token::Operator(Operator::GreatEqual) => BinOperatorAST::GreatEqual,
+
                 _ => panic!("Not a binary operator:'{:?}'", token),
             }
         } else {

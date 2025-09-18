@@ -146,12 +146,14 @@ pub enum ValueTAC {
 pub enum UnOperatorTAC {
     Complement,
     Negate,
+    Not,
 }
 impl UnOperatorTAC {
     fn tack(operator: &UnOperatorAST) -> UnOperatorTAC {
         match operator {
             UnOperatorAST::Complement => UnOperatorTAC::Complement,
             UnOperatorAST::Negate => UnOperatorTAC::Negate,
+            UnOperatorAST::Not => UnOperatorTAC::Not,
         }
     }
 }
@@ -168,6 +170,14 @@ pub enum BinOperatorTAC {
     Xor,
     Left,
     Right,
+    LogicAnd,
+    LogicOr,
+    Equal,
+    NotEqual,
+    Less,
+    Great,
+    LessEqual,
+    GreatEqual,
 }
 impl BinOperatorTAC {
     fn tack(operator: &BinOperatorAST) -> BinOperatorTAC {
@@ -182,6 +192,14 @@ impl BinOperatorTAC {
             BinOperatorAST::Xor => BinOperatorTAC::Xor,
             BinOperatorAST::Left => BinOperatorTAC::Left,
             BinOperatorAST::Right => BinOperatorTAC::Right,
+            BinOperatorAST::LogicAnd => BinOperatorTAC::LogicAnd,
+            BinOperatorAST::LogicOr => BinOperatorTAC::LogicOr,
+            BinOperatorAST::Equal => BinOperatorTAC::Equal,
+            BinOperatorAST::NotEqual => BinOperatorTAC::NotEqual,
+            BinOperatorAST::Less => BinOperatorTAC::Less,
+            BinOperatorAST::Great => BinOperatorTAC::Great,
+            BinOperatorAST::LessEqual => BinOperatorTAC::LessEqual,
+            BinOperatorAST::GreatEqual => BinOperatorTAC::GreatEqual,
         }
     }
 }

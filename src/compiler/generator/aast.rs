@@ -405,6 +405,7 @@ impl UnOperatorAAST {
         match op {
             UnOperatorTAC::Complement => UnOperatorAAST::Not,
             UnOperatorTAC::Negate => UnOperatorAAST::Neg,
+            UnOperatorTAC::Not => todo!(),
         }
     }
 
