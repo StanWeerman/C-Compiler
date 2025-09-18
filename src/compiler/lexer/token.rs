@@ -7,6 +7,9 @@ pub enum Token {
     Keyword(Keyword),
     Punctuation(Punctuation),
     Operator(Operator),
+    Comment(String),
+    BlockCommentStart,
+    // BlockCommentEnd,
 }
 
 impl PartialEq for Token {
@@ -46,6 +49,7 @@ pub fn new_token(token: &Token, contents: &str) -> Token {
     match token {
         Token::Identifier(_) => Token::Identifier(String::from(contents)),
         Token::Constant(_) => Token::Constant(contents.parse().expect("Not a valid int")),
+        Token::Comment(_) => Token::Comment(String::from(contents)),
         _ => token.clone(),
     }
 }
@@ -74,12 +78,23 @@ pub fn get_regex(token: &Token) -> Regex {
             Operator::Mult => Regex::new(r#"\*"#).unwrap(),
             Operator::Div => Regex::new(r#"\/"#).unwrap(),
             Operator::Rem => Regex::new(r#"\%"#).unwrap(),
+            Operator::And => Regex::new(r#"\&"#).unwrap(),
+            Operator::Or => Regex::new(r#"\|"#).unwrap(),
+            Operator::Xor => Regex::new(r#"\^"#).unwrap(),
+            Operator::Left => Regex::new(r#"<<"#).unwrap(),
+            Operator::Right => Regex::new(r#">>"#).unwrap(),
         },
+        Token::Comment(_) => Regex::new(r#"\/\/"#).unwrap(),
+        Token::BlockCommentStart => Regex::new(r#"\/\*"#).unwrap(),
+        // Token::BlockCommentEnd => Regex::new(r#"\*\/"#).unwrap(),
     }
 }
 
 pub fn get_token_regexes() -> Vec<Token> {
     vec![
+        // Token::Comment(String::new()),
+        // Token::BlockCommentStart,
+        // Token::BlockCommentEnd,
         Token::Constant(0),
         Token::Keyword(Keyword::Int),
         Token::Keyword(Keyword::Void),
@@ -90,6 +105,11 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Operator(Operator::Mult),
         Token::Operator(Operator::Div),
         Token::Operator(Operator::Rem),
+        Token::Operator(Operator::And),
+        Token::Operator(Operator::Or),
+        Token::Operator(Operator::Xor),
+        Token::Operator(Operator::Left),
+        Token::Operator(Operator::Right),
         Token::Operator(Operator::Decrement),
         Token::Punctuation(Punctuation::OpenParenthesis),
         Token::Punctuation(Punctuation::CloseParenthesis),
@@ -145,6 +165,11 @@ pub enum Operator {
     Div,
     Rem,
     Decrement,
+    And,
+    Or,
+    Xor,
+    Left,
+    Right,
 }
 
 impl Operator {
@@ -155,6 +180,11 @@ impl Operator {
             Operator::Mult => 50,
             Operator::Div => 50,
             Operator::Rem => 50,
+            Operator::And => 38,
+            Operator::Or => 36,
+            Operator::Xor => 37,
+            Operator::Left => 40,
+            Operator::Right => 40,
             _ => 0,
         }
     }

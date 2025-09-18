@@ -163,6 +163,11 @@ pub enum BinOperatorTAC {
     Mult,
     Div,
     Rem,
+    And,
+    Or,
+    Xor,
+    Left,
+    Right,
 }
 impl BinOperatorTAC {
     fn tack(operator: &BinOperatorAST) -> BinOperatorTAC {
@@ -172,6 +177,11 @@ impl BinOperatorTAC {
             BinOperatorAST::Mult => BinOperatorTAC::Mult,
             BinOperatorAST::Div => BinOperatorTAC::Div,
             BinOperatorAST::Rem => BinOperatorTAC::Rem,
+            BinOperatorAST::And => BinOperatorTAC::And,
+            BinOperatorAST::Or => BinOperatorTAC::Or,
+            BinOperatorAST::Xor => BinOperatorTAC::Xor,
+            BinOperatorAST::Left => BinOperatorTAC::Left,
+            BinOperatorAST::Right => BinOperatorTAC::Right,
         }
     }
 }

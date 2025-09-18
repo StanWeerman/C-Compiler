@@ -247,6 +247,11 @@ pub enum BinOperatorAST {
     Mult,
     Div,
     Rem,
+    And,
+    Or,
+    Xor,
+    Left,
+    Right,
 }
 
 impl BinOperatorAST {
@@ -258,6 +263,11 @@ impl BinOperatorAST {
                 Token::Operator(Operator::Mult) => BinOperatorAST::Mult,
                 Token::Operator(Operator::Div) => BinOperatorAST::Div,
                 Token::Operator(Operator::Rem) => BinOperatorAST::Rem,
+                Token::Operator(Operator::And) => BinOperatorAST::And,
+                Token::Operator(Operator::Or) => BinOperatorAST::Or,
+                Token::Operator(Operator::Xor) => BinOperatorAST::Xor,
+                Token::Operator(Operator::Left) => BinOperatorAST::Left,
+                Token::Operator(Operator::Right) => BinOperatorAST::Right,
                 _ => panic!("Not a binary operator:'{:?}'", token),
             }
         } else {

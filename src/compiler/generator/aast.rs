@@ -90,7 +90,11 @@ impl AAST {
                                 };
                             }
                             InstructionAAST::Binary(op, src, dst) => match op {
-                                BinOperatorAAST::Add | BinOperatorAAST::Sub => {
+                                BinOperatorAAST::Add
+                                | BinOperatorAAST::Sub
+                                | BinOperatorAAST::And
+                                | BinOperatorAAST::Or
+                                | BinOperatorAAST::Xor => {
                                     match (&src, &dst) {
                                         (
                                             &&mut OperandAAST::Stack(src_offset),
@@ -113,6 +117,24 @@ impl AAST {
                                         _ => {}
                                     };
                                 }
+                                BinOperatorAAST::Left | BinOperatorAAST::Right => match src {
+                                    OperandAAST::Imm(_) => {}
+                                    _ => {
+                                        new_instructions.push((
+                                            i - 1,
+                                            InstructionAAST::Mov {
+                                                src: src.clone(),
+                                                dst: OperandAAST::Register(RegisterAAST::ECX),
+                                            },
+                                        ));
+
+                                        *instruction = InstructionAAST::Binary(
+                                            op.clone(),
+                                            OperandAAST::Register(RegisterAAST::CL),
+                                            dst.clone(),
+                                        );
+                                    }
+                                },
                                 BinOperatorAAST::Mult => {
                                     new_instructions.push((
                                         i - 1,
@@ -271,7 +293,14 @@ impl InstructionAAST {
                 ));
             }
             InstructionTAC::Binary(op, src1, src2, dst) => match op {
-                BinOperatorTAC::Add | BinOperatorTAC::Sub | BinOperatorTAC::Mult => {
+                BinOperatorTAC::Add
+                | BinOperatorTAC::Sub
+                | BinOperatorTAC::Mult
+                | BinOperatorTAC::And
+                | BinOperatorTAC::Or
+                | BinOperatorTAC::Xor
+                | BinOperatorTAC::Left
+                | BinOperatorTAC::Right => {
                     asm_instructions.push(InstructionAAST::Mov {
                         src: OperandAAST::generate(src1),
                         dst: OperandAAST::generate(dst),
@@ -306,6 +335,7 @@ impl InstructionAAST {
                         dst: OperandAAST::generate(dst),
                     });
                 }
+                _ => todo!(),
             },
         }
     }
@@ -395,6 +425,11 @@ pub enum BinOperatorAAST {
     Add,
     Sub,
     Mult,
+    And,
+    Or,
+    Xor,
+    Left,
+    Right,
 }
 impl BinOperatorAAST {
     fn generate(op: &BinOperatorTAC) -> BinOperatorAAST {
@@ -402,6 +437,11 @@ impl BinOperatorAAST {
             BinOperatorTAC::Add => BinOperatorAAST::Add,
             BinOperatorTAC::Sub => BinOperatorAAST::Sub,
             BinOperatorTAC::Mult => BinOperatorAAST::Mult,
+            BinOperatorTAC::And => BinOperatorAAST::And,
+            BinOperatorTAC::Or => BinOperatorAAST::Or,
+            BinOperatorTAC::Xor => BinOperatorAAST::Xor,
+            BinOperatorTAC::Left => BinOperatorAAST::Left,
+            BinOperatorTAC::Right => BinOperatorAAST::Right,
             _ => panic!("Not a binary operator: {:?}", op),
         }
     }
@@ -416,6 +456,21 @@ impl BinOperatorAAST {
                 .expect("Couldn't write to file"),
             BinOperatorAAST::Mult => writer
                 .write("\n\timull\t".as_bytes())
+                .expect("Couldn't write to file"),
+            BinOperatorAAST::And => writer
+                .write("\n\tandl\t".as_bytes())
+                .expect("Couldn't write to file"),
+            BinOperatorAAST::Or => writer
+                .write("\n\torl\t".as_bytes())
+                .expect("Couldn't write to file"),
+            BinOperatorAAST::Xor => writer
+                .write("\n\txorl\t".as_bytes())
+                .expect("Couldn't write to file"),
+            BinOperatorAAST::Left => writer
+                .write("\n\tshll\t".as_bytes())
+                .expect("Couldn't write to file"),
+            BinOperatorAAST::Right => writer
+                .write("\n\tsarl\t".as_bytes())
                 .expect("Couldn't write to file"),
         };
     }
@@ -478,6 +533,8 @@ pub enum RegisterAAST {
     R10,
     DX,
     R11,
+    ECX,
+    CL,
 }
 impl RegisterAAST {
     fn emit(&self, writer: &mut BufWriter<File>) {
@@ -493,6 +550,12 @@ impl RegisterAAST {
                 .expect("Couldn't write to file"),
             RegisterAAST::R11 => writer
                 .write("%r11d".as_bytes())
+                .expect("Couldn't write to file"),
+            RegisterAAST::ECX => writer
+                .write("%ecx".as_bytes())
+                .expect("Couldn't write to file"),
+            RegisterAAST::CL => writer
+                .write("%cl".as_bytes())
                 .expect("Couldn't write to file"),
         };
     }
