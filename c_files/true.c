@@ -1,3 +1,3 @@
 int main(void) {
-    return -1 != -2;
+    return (0 <= 2) + (0 <= 0);
 }

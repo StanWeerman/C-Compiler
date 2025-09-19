@@ -44,11 +44,11 @@ impl Lexer {
                     let regex = get_regex(&token);
                     if let Some(m) = regex.find(line.clone().as_str()) {
                         if m.start() == 0 {
-                            println!(
-                                "First match found by pattern '{}': {:?}",
-                                regex.as_str(),
-                                m.as_str()
-                            );
+                            // println!(
+                            //     "First match found by pattern '{}': {:?}",
+                            //     regex.as_str(),
+                            //     m.as_str()
+                            // );
                             error = false;
                             if block_comment_parsing {
                                 if line.contains("*/") {
@@ -106,8 +106,11 @@ impl Lexer {
                 }
             }
         }
-        println!("{:?}", token_strings);
-        println!("{:?}", tokens);
+
+        if options.option.d {
+            println!("{:?}", token_strings);
+            println!("{:?}", tokens);
+        }
 
         fs::remove_file(options.path.with_extension("i")).expect("Couldn't find .i file");
 

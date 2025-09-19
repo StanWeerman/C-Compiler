@@ -173,7 +173,6 @@ impl ExpressionAST {
         while let Token::Operator(op) = &token {
             if op.get_precedence() >= min_prec {
                 let op_ast = BinOperatorAST::parse(tokens);
-                println!("token: {:?}, Prec: {}", op_ast, op.get_precedence() + 1);
 
                 let right = ExpressionAST::parse_expression(tokens, op.get_precedence() + 1);
                 left = ExpressionAST::BinaryOperator(op_ast, Rc::new(left), Rc::new(right));

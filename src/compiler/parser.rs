@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use crate::compiler::{lexer::token::Token, parser::ast::AST};
+use crate::compiler::{Options, lexer::token::Token, parser::ast::AST};
 
 pub mod ast;
 
@@ -10,9 +10,11 @@ impl Parser {
     pub fn new() -> Parser {
         Parser {}
     }
-    pub fn parse(&mut self, tokens: &mut VecDeque<Token>) -> AST {
+    pub fn parse(&mut self, tokens: &mut VecDeque<Token>, options: &Options) -> AST {
         let ast = AST::parse(tokens);
-        println!("{:#?}", ast);
+        if options.option.d {
+            println!("{:#?}", ast);
+        }
         return ast;
     }
 }

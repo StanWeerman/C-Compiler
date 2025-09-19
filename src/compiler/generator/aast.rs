@@ -45,6 +45,13 @@ impl AAST {
                             InstructionAAST::Idiv(operand) => {
                                 operand.set_stack(&mut reg_map);
                             }
+                            InstructionAAST::Cmp(operand_1, operand_2) => {
+                                operand_1.set_stack(&mut reg_map);
+                                operand_2.set_stack(&mut reg_map);
+                            }
+                            InstructionAAST::SetCC(_, operand) => {
+                                operand.set_stack(&mut reg_map);
+                            }
                             _ => {}
                         }
                     }
@@ -67,6 +74,42 @@ impl AAST {
                     // 2. Fix invalid Mov instructions
                     for (i, instruction) in instructions.iter_mut().enumerate() {
                         match instruction {
+                            InstructionAAST::Cmp(src, dst) => {
+                                match (&src, &dst) {
+                                    (
+                                        &&mut OperandAAST::Stack(src_offset),
+                                        &&mut OperandAAST::Stack(dst_offset),
+                                    ) => {
+                                        new_instructions.push((
+                                            i - 1,
+                                            InstructionAAST::Mov {
+                                                src: src.clone(),
+                                                dst: OperandAAST::Register(RegisterAAST::R10),
+                                            },
+                                        ));
+
+                                        *instruction = InstructionAAST::Cmp(
+                                            OperandAAST::Register(RegisterAAST::R10),
+                                            dst.clone(),
+                                        );
+                                    }
+                                    (_, &&mut OperandAAST::Imm(val)) => {
+                                        new_instructions.push((
+                                            i - 1,
+                                            InstructionAAST::Mov {
+                                                src: dst.clone(),
+                                                dst: OperandAAST::Register(RegisterAAST::R11),
+                                            },
+                                        ));
+
+                                        *instruction = InstructionAAST::Cmp(
+                                            src.clone(),
+                                            OperandAAST::Register(RegisterAAST::R11),
+                                        );
+                                    }
+                                    _ => {}
+                                };
+                            }
                             InstructionAAST::Mov { src, dst } => {
                                 match (&src, &dst) {
                                     (
@@ -213,7 +256,7 @@ impl FunctionAAST {
     fn emit(&self, writer: &mut BufWriter<File>) {
         match self {
             FunctionAAST::Function { name, instructions } => {
-                name.emit(writer);
+                name.emit(writer, true);
                 writer
                     .write(format!("\n\tpushq\t%rbp").as_bytes())
                     .expect("Couldn't write to file");
@@ -240,15 +283,21 @@ impl IdentifierAAST {
         }
     }
 
-    fn emit(&self, writer: &mut BufWriter<File>) {
+    fn emit(&self, writer: &mut BufWriter<File>, global: bool) {
         match self {
             IdentifierAAST::Identifier(name) => {
-                writer
-                    .write(format!("\t.global _{}", name).as_bytes())
-                    .expect("Couldn't write to file");
-                writer
-                    .write(format!("\n_{}:", name).as_bytes())
-                    .expect("Couldn't write to file");
+                if global {
+                    writer
+                        .write(format!("\t.global _{}", name).as_bytes())
+                        .expect("Couldn't write to file");
+                    writer
+                        .write(format!("\n_{}:", name).as_bytes())
+                        .expect("Couldn't write to file");
+                } else {
+                    writer
+                        .write(name.as_bytes())
+                        .expect("Couldn't write to file");
+                }
             }
         };
     }
@@ -259,8 +308,13 @@ pub enum InstructionAAST {
     Mov { src: OperandAAST, dst: OperandAAST },
     Unary(UnOperatorAAST, OperandAAST),
     Binary(BinOperatorAAST, OperandAAST, OperandAAST),
+    Cmp(OperandAAST, OperandAAST),
     Idiv(OperandAAST),
     Cdq,
+    Jmp(IdentifierAAST),
+    JmpCC(CondCodeAAST, IdentifierAAST),
+    SetCC(CondCodeAAST, OperandAAST),
+    Label(IdentifierAAST),
     AllocateStack(i32),
     Ret,
 }
@@ -282,16 +336,32 @@ impl InstructionAAST {
                 });
                 asm_instructions.push(InstructionAAST::Ret);
             }
-            InstructionTAC::Unary(op, src, dst) => {
-                asm_instructions.push(InstructionAAST::Mov {
-                    src: OperandAAST::generate(src),
-                    dst: OperandAAST::generate(dst),
-                });
-                asm_instructions.push(InstructionAAST::Unary(
-                    UnOperatorAAST::generate(op),
-                    OperandAAST::generate(dst),
-                ));
-            }
+            InstructionTAC::Unary(op, src, dst) => match op {
+                UnOperatorTAC::Not => {
+                    asm_instructions.push(InstructionAAST::Cmp(
+                        OperandAAST::Imm(0),
+                        OperandAAST::generate(src),
+                    ));
+                    asm_instructions.push(InstructionAAST::Mov {
+                        src: OperandAAST::Imm(0),
+                        dst: OperandAAST::generate(dst),
+                    });
+                    asm_instructions.push(InstructionAAST::SetCC(
+                        CondCodeAAST::E,
+                        OperandAAST::generate(dst),
+                    ));
+                }
+                _ => {
+                    asm_instructions.push(InstructionAAST::Mov {
+                        src: OperandAAST::generate(src),
+                        dst: OperandAAST::generate(dst),
+                    });
+                    asm_instructions.push(InstructionAAST::Unary(
+                        UnOperatorAAST::generate(op),
+                        OperandAAST::generate(dst),
+                    ));
+                }
+            },
             InstructionTAC::Binary(op, src1, src2, dst) => match op {
                 BinOperatorTAC::Add
                 | BinOperatorTAC::Sub
@@ -335,8 +405,59 @@ impl InstructionAAST {
                         dst: OperandAAST::generate(dst),
                     });
                 }
+                BinOperatorTAC::Great
+                | BinOperatorTAC::Less
+                | BinOperatorTAC::GreatEqual
+                | BinOperatorTAC::LessEqual
+                | BinOperatorTAC::Equal
+                | BinOperatorTAC::NotEqual => {
+                    asm_instructions.push(InstructionAAST::Cmp(
+                        OperandAAST::generate(src2),
+                        OperandAAST::generate(src1),
+                    ));
+                    asm_instructions.push(InstructionAAST::Mov {
+                        src: OperandAAST::Imm(0),
+                        dst: OperandAAST::generate(dst),
+                    });
+                    asm_instructions.push(InstructionAAST::SetCC(
+                        CondCodeAAST::generate(op),
+                        OperandAAST::generate(dst),
+                    ));
+                }
                 _ => todo!(),
             },
+            InstructionTAC::JumpIfZero(val, target) => {
+                asm_instructions.push(InstructionAAST::Cmp(
+                    OperandAAST::Imm(0),
+                    OperandAAST::generate(val),
+                ));
+                asm_instructions.push(InstructionAAST::JmpCC(
+                    CondCodeAAST::E,
+                    IdentifierAAST::generate(target),
+                ));
+            }
+            InstructionTAC::JumpIfNotZero(val, target) => {
+                asm_instructions.push(InstructionAAST::Cmp(
+                    OperandAAST::Imm(0),
+                    OperandAAST::generate(val),
+                ));
+                asm_instructions.push(InstructionAAST::JmpCC(
+                    CondCodeAAST::NE,
+                    IdentifierAAST::generate(target),
+                ));
+            }
+            InstructionTAC::Jump(target) => {
+                asm_instructions.push(InstructionAAST::Jmp(IdentifierAAST::generate(target)));
+            }
+            InstructionTAC::Label(identifier) => {
+                asm_instructions.push(InstructionAAST::Label(IdentifierAAST::generate(identifier)));
+            }
+            InstructionTAC::Copy(src, dst) => {
+                asm_instructions.push(InstructionAAST::Mov {
+                    src: OperandAAST::generate(src),
+                    dst: OperandAAST::generate(dst),
+                });
+            }
         }
     }
 
@@ -390,6 +511,51 @@ impl InstructionAAST {
                 writer
                     .write("\n\tcdq\t".as_bytes())
                     .expect("Couldn't write to file");
+            }
+            InstructionAAST::Jmp(destination) => {
+                writer
+                    .write("\n\tjmp\t\tL".as_bytes())
+                    .expect("Couldn't write to file");
+                destination.emit(writer, false);
+            }
+            InstructionAAST::JmpCC(cond_code, destination) => {
+                writer
+                    .write("\n\tj".as_bytes())
+                    .expect("Couldn't write to file");
+                cond_code.emit(writer);
+                writer
+                    .write("\t\tL".as_bytes())
+                    .expect("Couldn't write to file");
+                destination.emit(writer, false);
+            }
+            InstructionAAST::SetCC(cond_code, operand) => {
+                writer
+                    .write("\n\tset".as_bytes())
+                    .expect("Couldn't write to file");
+                cond_code.emit(writer);
+                writer
+                    .write("\t".as_bytes())
+                    .expect("Couldn't write to file");
+                operand.emit_1_byte(writer);
+            }
+            InstructionAAST::Label(identifier) => {
+                writer
+                    .write("\n\tL".as_bytes())
+                    .expect("Couldn't write to file");
+                identifier.emit(writer, false);
+                writer
+                    .write(":".as_bytes())
+                    .expect("Couldn't write to file");
+            }
+            InstructionAAST::Cmp(src, dst) => {
+                writer
+                    .write("\n\tcmpl\t".as_bytes())
+                    .expect("Couldn't write to file");
+                src.emit(writer);
+                writer
+                    .write(format!(", ").as_bytes())
+                    .expect("Couldn't write to file");
+                dst.emit(writer);
             }
         };
     }
@@ -500,7 +666,25 @@ impl OperandAAST {
                     .write(&format!("${}", val).as_bytes())
                     .expect("Couldn't write to file");
             }
-            OperandAAST::Register(reg) => reg.emit(writer),
+            OperandAAST::Register(reg) => reg.emit(writer, 4),
+            OperandAAST::Stack(stack_offset) => {
+                writer
+                    .write(&format!("{}(%rbp)", stack_offset).as_bytes())
+                    .expect("Couldn't write to file");
+            }
+            OperandAAST::Pseudo(name) => {
+                panic!("Pseudo register '{:?}' not removed", &name);
+            }
+        };
+    }
+    fn emit_1_byte(&self, writer: &mut BufWriter<File>) {
+        match self {
+            OperandAAST::Imm(val) => {
+                writer
+                    .write(&format!("${}", val).as_bytes())
+                    .expect("Couldn't write to file");
+            }
+            OperandAAST::Register(reg) => reg.emit(writer, 1),
             OperandAAST::Stack(stack_offset) => {
                 writer
                     .write(&format!("{}(%rbp)", stack_offset).as_bytes())
@@ -529,6 +713,45 @@ impl OperandAAST {
 }
 
 #[derive(Debug, Clone)]
+pub enum CondCodeAAST {
+    E,
+    NE,
+    G,
+    GE,
+    L,
+    LE,
+}
+impl CondCodeAAST {
+    fn generate(op: &BinOperatorTAC) -> CondCodeAAST {
+        match op {
+            BinOperatorTAC::Equal => CondCodeAAST::E,
+            BinOperatorTAC::NotEqual => CondCodeAAST::NE,
+            BinOperatorTAC::Less => CondCodeAAST::L,
+            BinOperatorTAC::LessEqual => CondCodeAAST::LE,
+            BinOperatorTAC::Great => CondCodeAAST::G,
+            BinOperatorTAC::GreatEqual => CondCodeAAST::GE,
+            _ => panic!("No cond code given for: {:?}", op),
+        }
+    }
+
+    fn emit(&self, writer: &mut BufWriter<File>) {
+        writer
+            .write(
+                match self {
+                    CondCodeAAST::E => "e",
+                    CondCodeAAST::NE => "ne",
+                    CondCodeAAST::G => "g",
+                    CondCodeAAST::GE => "ge",
+                    CondCodeAAST::L => "l",
+                    CondCodeAAST::LE => "le",
+                }
+                .as_bytes(),
+            )
+            .expect("Couldn't write to file");
+    }
+}
+
+#[derive(Debug, Clone)]
 pub enum RegisterAAST {
     AX,
     R10,
@@ -538,26 +761,44 @@ pub enum RegisterAAST {
     CL,
 }
 impl RegisterAAST {
-    fn emit(&self, writer: &mut BufWriter<File>) {
-        match self {
-            RegisterAAST::AX => writer
-                .write("%eax".as_bytes())
-                .expect("Couldn't write to file"),
-            RegisterAAST::R10 => writer
-                .write("%r10d".as_bytes())
-                .expect("Couldn't write to file"),
-            RegisterAAST::DX => writer
-                .write("%edx".as_bytes())
-                .expect("Couldn't write to file"),
-            RegisterAAST::R11 => writer
-                .write("%r11d".as_bytes())
-                .expect("Couldn't write to file"),
-            RegisterAAST::ECX => writer
-                .write("%ecx".as_bytes())
-                .expect("Couldn't write to file"),
-            RegisterAAST::CL => writer
-                .write("%cl".as_bytes())
-                .expect("Couldn't write to file"),
+    fn emit(&self, writer: &mut BufWriter<File>, byte: usize) {
+        match byte {
+            1 => match self {
+                RegisterAAST::AX => writer
+                    .write("%eax".as_bytes())
+                    .expect("Couldn't write to file"),
+                RegisterAAST::R10 => writer
+                    .write("%r10d".as_bytes())
+                    .expect("Couldn't write to file"),
+                RegisterAAST::DX => writer
+                    .write("%edx".as_bytes())
+                    .expect("Couldn't write to file"),
+                RegisterAAST::R11 => writer
+                    .write("%r11d".as_bytes())
+                    .expect("Couldn't write to file"),
+                _ => panic!("1-Byte {:?} Not Supported", self),
+            },
+            4 => match self {
+                RegisterAAST::AX => writer
+                    .write("%eax".as_bytes())
+                    .expect("Couldn't write to file"),
+                RegisterAAST::R10 => writer
+                    .write("%r10d".as_bytes())
+                    .expect("Couldn't write to file"),
+                RegisterAAST::DX => writer
+                    .write("%edx".as_bytes())
+                    .expect("Couldn't write to file"),
+                RegisterAAST::R11 => writer
+                    .write("%r11d".as_bytes())
+                    .expect("Couldn't write to file"),
+                RegisterAAST::ECX => writer
+                    .write("%ecx".as_bytes())
+                    .expect("Couldn't write to file"),
+                RegisterAAST::CL => writer
+                    .write("%cl".as_bytes())
+                    .expect("Couldn't write to file"),
+            },
+            _ => panic!("1-Byte {:?} Not Supported", self),
         };
     }
 }

@@ -41,7 +41,7 @@ impl FunctionTAC {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum IdentifierTAC {
     Identifier(String),
 }
@@ -56,20 +56,35 @@ impl IdentifierTAC {
 
 #[derive()]
 pub enum InstructionTAC {
+    Return(ValueTAC),
     // Op, src, dst
     Unary(UnOperatorTAC, ValueTAC, ValueTAC),
     // Op, src1, src2, dst
     Binary(BinOperatorTAC, ValueTAC, ValueTAC, ValueTAC),
-    Return(ValueTAC),
+    // src, dst
+    Copy(ValueTAC, ValueTAC),
+    // target
+    Jump(IdentifierTAC),
+    // condition, target
+    JumpIfZero(ValueTAC, IdentifierTAC),
+    // condition, target
+    JumpIfNotZero(ValueTAC, IdentifierTAC),
+    Label(IdentifierTAC),
 }
 
 impl InstructionTAC {
     fn tack_all(statement: &StatementAST) -> Vec<InstructionTAC> {
         let mut reg_count = 0;
+        let mut label_count = 0;
         let mut instructions = Vec::new();
         match statement {
             StatementAST::Return(expression) => {
-                let ret = InstructionTAC::tack(expression, &mut instructions, &mut reg_count);
+                let ret = InstructionTAC::tack(
+                    expression,
+                    &mut instructions,
+                    &mut reg_count,
+                    &mut label_count,
+                );
                 instructions.push(InstructionTAC::Return((ret)));
             }
         };
@@ -79,11 +94,12 @@ impl InstructionTAC {
         expression: &ExpressionAST,
         instructions: &mut Vec<InstructionTAC>,
         reg_count: &mut usize,
+        label_count: &mut usize,
     ) -> ValueTAC {
         match expression {
             ExpressionAST::Constant(val_type) => ValueTAC::Constant(get_value(val_type)),
             ExpressionAST::UnaryOperator(op, exp) => {
-                let src = InstructionTAC::tack(exp, instructions, reg_count);
+                let src = InstructionTAC::tack(exp, instructions, reg_count, label_count);
 
                 let dst_name = make_temporary(reg_count);
                 let dst = ValueTAC::Var(dst_name);
@@ -91,23 +107,68 @@ impl InstructionTAC {
                 instructions.push(InstructionTAC::Unary(tacky_op, src, dst.clone()));
                 return dst;
             }
-            ExpressionAST::BinaryOperator(op, exp_1, exp_2) => {
-                let value_1 = InstructionTAC::tack(exp_1, instructions, reg_count);
-                let value_2 = InstructionTAC::tack(exp_2, instructions, reg_count);
+            ExpressionAST::BinaryOperator(op, exp_1, exp_2) => match op {
+                BinOperatorAST::LogicAnd => {
+                    let false_label =
+                        IdentifierTAC::Identifier(format!("and_false{}", label_count));
+                    let end_label = IdentifierTAC::Identifier(format!("and_end{}", label_count));
+                    *label_count += 1;
 
-                let dst_name = make_temporary(reg_count);
-                let dst = ValueTAC::Var(dst_name);
+                    let dst_name = make_temporary(reg_count);
+                    let result = ValueTAC::Var(dst_name);
 
-                let tacky_op = BinOperatorTAC::tack(op);
-                instructions.push(InstructionTAC::Binary(
-                    tacky_op,
-                    value_1,
-                    value_2,
-                    dst.clone(),
-                ));
+                    let value_1 = InstructionTAC::tack(exp_1, instructions, reg_count, label_count);
+                    instructions.push(InstructionTAC::JumpIfZero(value_1, false_label.clone()));
 
-                return dst;
-            }
+                    let value_2 = InstructionTAC::tack(exp_2, instructions, reg_count, label_count);
+                    instructions.push(InstructionTAC::JumpIfZero(value_2, false_label.clone()));
+
+                    instructions.push(InstructionTAC::Copy(ValueTAC::Constant(1), result.clone()));
+                    instructions.push(InstructionTAC::Jump(end_label.clone()));
+                    instructions.push(InstructionTAC::Label(false_label));
+                    instructions.push(InstructionTAC::Copy(ValueTAC::Constant(0), result.clone()));
+                    instructions.push(InstructionTAC::Label(end_label));
+                    result
+                }
+                BinOperatorAST::LogicOr => {
+                    let true_label = IdentifierTAC::Identifier(format!("or_true{}", label_count));
+                    let end_label = IdentifierTAC::Identifier(format!("or_end{}", label_count));
+                    *label_count += 1;
+
+                    let dst_name = make_temporary(reg_count);
+                    let result = ValueTAC::Var(dst_name);
+
+                    let value_1 = InstructionTAC::tack(exp_1, instructions, reg_count, label_count);
+                    instructions.push(InstructionTAC::JumpIfNotZero(value_1, true_label.clone()));
+
+                    let value_2 = InstructionTAC::tack(exp_2, instructions, reg_count, label_count);
+                    instructions.push(InstructionTAC::JumpIfNotZero(value_2, true_label.clone()));
+
+                    instructions.push(InstructionTAC::Copy(ValueTAC::Constant(0), result.clone()));
+                    instructions.push(InstructionTAC::Jump(end_label.clone()));
+                    instructions.push(InstructionTAC::Label(true_label));
+                    instructions.push(InstructionTAC::Copy(ValueTAC::Constant(1), result.clone()));
+                    instructions.push(InstructionTAC::Label(end_label));
+                    result
+                }
+                _ => {
+                    let value_1 = InstructionTAC::tack(exp_1, instructions, reg_count, label_count);
+                    let value_2 = InstructionTAC::tack(exp_2, instructions, reg_count, label_count);
+
+                    let dst_name = make_temporary(reg_count);
+                    let dst = ValueTAC::Var(dst_name);
+
+                    let tacky_op = BinOperatorTAC::tack(op);
+                    instructions.push(InstructionTAC::Binary(
+                        tacky_op,
+                        value_1,
+                        value_2,
+                        dst.clone(),
+                    ));
+
+                    return dst;
+                }
+            },
         }
     }
 }
@@ -120,6 +181,8 @@ impl fmt::Debug for InstructionTAC {
                 write!(f, "({:? } Binary {:?}, {:?}, {:?})", v1, op, v2, dst)
             }
             Self::Return(name) => write!(f, "Return({:?})", name),
+            _ => write!(f, "Return({:?})", std::mem::discriminant(self)),
+            // Self::Copy(src, dst) => write!(f, "Copy({:?})", name),
         }
     }
 }
