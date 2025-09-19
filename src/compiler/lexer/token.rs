@@ -92,6 +92,7 @@ pub fn get_regex(token: &Token) -> Regex {
             Operator::Great => Regex::new(r#">"#).unwrap(),
             Operator::LessEqual => Regex::new(r#"<="#).unwrap(),
             Operator::GreatEqual => Regex::new(r#">="#).unwrap(),
+            Operator::Assign => Regex::new(r#"\="#).unwrap(),
         },
         Token::Comment(_) => Regex::new(r#"\/\/"#).unwrap(),
         Token::BlockCommentStart => Regex::new(r#"\/\*"#).unwrap(),
@@ -129,6 +130,7 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Operator(Operator::Not),
         Token::Operator(Operator::Less),
         Token::Operator(Operator::Great),
+        Token::Operator(Operator::Assign),
         Token::Punctuation(Punctuation::OpenParenthesis),
         Token::Punctuation(Punctuation::CloseParenthesis),
         Token::Punctuation(Punctuation::OpenBrace),
@@ -197,6 +199,7 @@ pub enum Operator {
     Great,
     LessEqual,
     GreatEqual,
+    Assign,
 }
 
 impl Operator {
@@ -220,6 +223,7 @@ impl Operator {
             Operator::Great => 35,
             Operator::LessEqual => 35,
             Operator::GreatEqual => 35,
+            Operator::Assign => 1,
             _ => 0,
         }
     }
