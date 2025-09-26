@@ -1,8 +1,8 @@
 use core::fmt;
 
 use crate::compiler::parser::ast::{
-    AST, BinOperatorAST, ExpressionAST, FunctionAST, IdentifierAST, StatementAST, Type,
-    UnOperatorAST,
+    AST, BinOperatorAST, BlockItemAST, ExpressionAST, FunctionAST, IdentifierAST, StatementAST,
+    Type, UnOperatorAST,
 };
 
 #[derive(Debug)]
@@ -73,21 +73,27 @@ pub enum InstructionTAC {
 }
 
 impl InstructionTAC {
-    fn tack_all(statement: &StatementAST) -> Vec<InstructionTAC> {
+    fn tack_all(blocks: &Vec<BlockItemAST>) -> Vec<InstructionTAC> {
         let mut reg_count = 0;
         let mut label_count = 0;
         let mut instructions = Vec::new();
-        match statement {
-            StatementAST::Return(expression) => {
-                let ret = InstructionTAC::tack(
-                    expression,
-                    &mut instructions,
-                    &mut reg_count,
-                    &mut label_count,
-                );
-                instructions.push(InstructionTAC::Return((ret)));
+        for block in blocks {
+            match block {
+                BlockItemAST::S(statement) => match statement {
+                    StatementAST::Return(expression) => {
+                        let ret = InstructionTAC::tack(
+                            expression,
+                            &mut instructions,
+                            &mut reg_count,
+                            &mut label_count,
+                        );
+                        instructions.push(InstructionTAC::Return((ret)));
+                    }
+                    _ => todo!(),
+                },
+                _ => todo!(),
             }
-        };
+        }
         return instructions;
     }
     fn tack(
@@ -169,6 +175,7 @@ impl InstructionTAC {
                     return dst;
                 }
             },
+            _ => todo!(),
         }
     }
 }
@@ -181,7 +188,7 @@ impl fmt::Debug for InstructionTAC {
                 write!(f, "({:? } Binary {:?}, {:?}, {:?})", v1, op, v2, dst)
             }
             Self::Return(name) => write!(f, "Return({:?})", name),
-            _ => write!(f, "Return({:?})", std::mem::discriminant(self)),
+            _ => write!(f, "Instruction({:?})", std::mem::discriminant(self)),
             // Self::Copy(src, dst) => write!(f, "Copy({:?})", name),
         }
     }
