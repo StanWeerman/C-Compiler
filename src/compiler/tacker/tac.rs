@@ -105,7 +105,7 @@ impl InstructionTAC {
         match expression {
             ExpressionAST::Constant(val_type) => ValueTAC::Constant(get_value(val_type)),
             ExpressionAST::UnaryOperator(op, exp) => {
-                let src = InstructionTAC::tack(exp, instructions, reg_count, label_count);
+                let src = InstructionTAC::tack(&exp.borrow(), instructions, reg_count, label_count);
 
                 let dst_name = make_temporary(reg_count);
                 let dst = ValueTAC::Var(dst_name);
@@ -123,10 +123,12 @@ impl InstructionTAC {
                     let dst_name = make_temporary(reg_count);
                     let result = ValueTAC::Var(dst_name);
 
-                    let value_1 = InstructionTAC::tack(exp_1, instructions, reg_count, label_count);
+                    let value_1 =
+                        InstructionTAC::tack(&exp_1.borrow(), instructions, reg_count, label_count);
                     instructions.push(InstructionTAC::JumpIfZero(value_1, false_label.clone()));
 
-                    let value_2 = InstructionTAC::tack(exp_2, instructions, reg_count, label_count);
+                    let value_2 =
+                        InstructionTAC::tack(&exp_2.borrow(), instructions, reg_count, label_count);
                     instructions.push(InstructionTAC::JumpIfZero(value_2, false_label.clone()));
 
                     instructions.push(InstructionTAC::Copy(ValueTAC::Constant(1), result.clone()));
@@ -144,10 +146,12 @@ impl InstructionTAC {
                     let dst_name = make_temporary(reg_count);
                     let result = ValueTAC::Var(dst_name);
 
-                    let value_1 = InstructionTAC::tack(exp_1, instructions, reg_count, label_count);
+                    let value_1 =
+                        InstructionTAC::tack(&exp_1.borrow(), instructions, reg_count, label_count);
                     instructions.push(InstructionTAC::JumpIfNotZero(value_1, true_label.clone()));
 
-                    let value_2 = InstructionTAC::tack(exp_2, instructions, reg_count, label_count);
+                    let value_2 =
+                        InstructionTAC::tack(&exp_2.borrow(), instructions, reg_count, label_count);
                     instructions.push(InstructionTAC::JumpIfNotZero(value_2, true_label.clone()));
 
                     instructions.push(InstructionTAC::Copy(ValueTAC::Constant(0), result.clone()));
@@ -158,8 +162,10 @@ impl InstructionTAC {
                     result
                 }
                 _ => {
-                    let value_1 = InstructionTAC::tack(exp_1, instructions, reg_count, label_count);
-                    let value_2 = InstructionTAC::tack(exp_2, instructions, reg_count, label_count);
+                    let value_1 =
+                        InstructionTAC::tack(&exp_1.borrow(), instructions, reg_count, label_count);
+                    let value_2 =
+                        InstructionTAC::tack(&exp_2.borrow(), instructions, reg_count, label_count);
 
                     let dst_name = make_temporary(reg_count);
                     let dst = ValueTAC::Var(dst_name);

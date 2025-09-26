@@ -1,5 +1,6 @@
 use std::{
-    collections::VecDeque,
+    cell::RefCell,
+    collections::{HashMap, VecDeque},
     fmt,
     rc::{Rc, Weak},
 };
@@ -33,6 +34,29 @@ impl AST {
         } else {
             panic!("Expected end of file");
         }
+    }
+
+    pub fn resolve(&mut self) -> usize {
+        let mut variable_map = HashMap::new();
+
+        match self {
+            AST::Program(function) => match function {
+                FunctionAST::Function {
+                    name,
+                    body,
+                    ret_type,
+                } => {
+                    for block in body {
+                        match block {
+                            BlockItemAST::D(declaration) => declaration.resolve(&mut variable_map),
+                            BlockItemAST::S(statement) => statement.resolve(&mut variable_map),
+                        }
+                    }
+                }
+            },
+        }
+
+        variable_map.len()
     }
 }
 
@@ -97,6 +121,26 @@ impl IdentifierAST {
         };
         return return_val;
     }
+
+    fn resolve(&mut self, variable_map: &mut HashMap<String, String>, declare: bool) {
+        match self {
+            IdentifierAST::Identifier(name) => {
+                if let Some(unique_name) = variable_map.get(name) {
+                    if declare {
+                        panic!("Variable Declared Twice {}", name)
+                    } else {
+                        *name = unique_name.clone();
+                        return;
+                    }
+                } else if !declare {
+                    panic!("Undeclared Variable {}", name);
+                }
+                let unique_name = String::from(format!("{}.{}", name, variable_map.len()));
+                variable_map.insert(name.clone(), unique_name.clone());
+                *name = unique_name;
+            }
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -125,24 +169,13 @@ impl DeclarationAST {
         let return_val = if let Some(token) = tokens.pop_front() {
             match token {
                 Token::Keyword(Keyword::Int) => {
-                    let name = IdentifierAST::Identifier(
-                        match tokens.front().expect("End of file early") {
-                            Token::Identifier(val) => val.clone(),
-                            _ => panic!("No Identifier Found"),
-                        },
-                    );
-
+                    let name = IdentifierAST::parse(tokens);
                     let mut init = None;
-                    // if let Token::Operator(Operator::Assign) =
-                    if let Token::Punctuation(Punctuation::Semicolon) =
+                    if let Token::Operator(Operator::Assign) =
                         tokens.front().expect("Early End of File")
                     {
-                        // expect(Token::Punctuation(Punctuation::Semicolon), tokens);
-
-                        // init = Some(ExpressionAST::parse_expression(tokens, 0));
-                    } else {
+                        tokens.pop_front();
                         init = Some(ExpressionAST::parse_expression(tokens, 0));
-                        // expect(Token::Punctuation(Punctuation::Semicolon), tokens);
                     }
                     DeclarationAST::Declaration { name, init }
                 }
@@ -151,11 +184,92 @@ impl DeclarationAST {
         } else {
             panic!();
         };
-
         expect(Token::Punctuation(Punctuation::Semicolon), tokens);
-
         return_val
     }
+    fn resolve(&mut self, variable_map: &mut HashMap<String, String>) {
+        match self {
+            DeclarationAST::Declaration { name, init } => {
+                name.resolve(variable_map, true);
+
+                if let Some(init) = init {
+                    init.resolve(variable_map);
+                };
+            }
+        }
+    }
+    // fn parse(tokens: &mut VecDeque<Token>) -> DeclarationAST {
+    //     let return_val = if let Some(token) = tokens.pop_front() {
+    //         match token {
+    //             Token::Keyword(Keyword::Int) => {
+    //                 let name = IdentifierAST::Identifier(
+    //                     match tokens.front().expect("End of file early") {
+    //                         Token::Identifier(val) => val.clone(),
+    //                         _ => panic!("No Identifier Found"),
+    //                     },
+    //                 );
+
+    //                 let mut init = None;
+    //                 // if let Token::Operator(Operator::Assign) =
+    //                 if let Token::Punctuation(Punctuation::Semicolon) =
+    //                     tokens.front().expect("Early End of File")
+    //                 {
+    //                     // expect(Token::Punctuation(Punctuation::Semicolon), tokens);
+
+    //                     // init = Some(ExpressionAST::parse_expression(tokens, 0));
+    //                 } else {
+    //                     init = Some(ExpressionAST::parse_expression(tokens, 0));
+    //                     // expect(Token::Punctuation(Punctuation::Semicolon), tokens);
+    //                 }
+    //                 DeclarationAST::Declaration { name, init }
+    //             }
+    //             _ => panic!("Uknown Statement"),
+    //         }
+    //     } else {
+    //         panic!();
+    //     };
+
+    //     expect(Token::Punctuation(Punctuation::Semicolon), tokens);
+
+    //     return_val
+    // }
+
+    // Possible alternative
+    // fn parse(tokens: &mut VecDeque<Token>) -> DeclarationAST {
+    //     let return_val = if let Some(token) = tokens.pop_front() {
+    //         match token {
+    //             Token::Keyword(Keyword::Int) => {
+    //                 let decl = ExpressionAST::parse_expression(tokens, 0);
+
+    //                 match decl {
+    //                     ExpressionAST::Assignment(left, right) => DeclarationAST::Declaration {
+    //                         name: match *left {
+    //                             ExpressionAST::Var(ref name) => name.clone(),
+    //                             _ => panic!("Not a correct Assignment"),
+    //                         },
+    //                         init: match *right {
+    //                             ExpressionAST::Assignment(ref left, ref right) => Some(
+    //                                 ExpressionAST::Assignment(Rc::clone(&left), Rc::clone(&right)),
+    //                             ),
+    //                             _ => None,
+    //                         },
+    //                     },
+    //                     ExpressionAST::Var(name) => DeclarationAST::Declaration {
+    //                         name: name.clone(),
+    //                         init: None,
+    //                     },
+    //                     _ => panic!("Not an Assignment {:?}", decl),
+    //                 }
+    //             }
+    //             _ => panic!("Uknown Statement"),
+    //         }
+    //     } else {
+    //         panic!();
+    //     };
+    //     expect(Token::Punctuation(Punctuation::Semicolon), tokens);
+    //     return_val
+    // }
+    // }
 }
 
 #[derive(Debug)]
@@ -182,15 +296,26 @@ impl StatementAST {
         expect(Token::Punctuation(Punctuation::Semicolon), tokens);
         return_val
     }
+    fn resolve(&mut self, variable_map: &mut HashMap<String, String>) {
+        match self {
+            StatementAST::Return(exp) => exp.resolve(variable_map),
+            StatementAST::Expression(exp) => exp.resolve(variable_map),
+            _ => {}
+        }
+    }
 }
 
 // #[derive(Debug)]
 pub enum ExpressionAST {
     Constant(Type),
     Var(IdentifierAST),
-    UnaryOperator(UnOperatorAST, Rc<ExpressionAST>),
-    BinaryOperator(BinOperatorAST, Rc<ExpressionAST>, Rc<ExpressionAST>),
-    Assignment(Rc<ExpressionAST>, Rc<ExpressionAST>),
+    UnaryOperator(UnOperatorAST, Rc<RefCell<ExpressionAST>>),
+    BinaryOperator(
+        BinOperatorAST,
+        Rc<RefCell<ExpressionAST>>,
+        Rc<RefCell<ExpressionAST>>,
+    ),
+    Assignment(Rc<RefCell<ExpressionAST>>, Rc<RefCell<ExpressionAST>>),
 }
 
 impl fmt::Debug for ExpressionAST {
@@ -229,7 +354,7 @@ impl ExpressionAST {
             || Token::Operator(Operator::Not) == token
         {
             let op = UnOperatorAST::parse(tokens);
-            let inner_exp = Rc::new(ExpressionAST::parse_factor(tokens));
+            let inner_exp = Rc::new(RefCell::new(ExpressionAST::parse_factor(tokens)));
             return ExpressionAST::UnaryOperator(op, inner_exp);
         } else if token == Token::Punctuation(Punctuation::OpenParenthesis) {
             tokens.pop_front();
@@ -255,12 +380,19 @@ impl ExpressionAST {
                 if Token::Operator(Operator::Assign) == token {
                     tokens.pop_front();
                     let right = ExpressionAST::parse_expression(tokens, op.get_precedence());
-                    left = ExpressionAST::Assignment(Rc::new(left), Rc::new(right));
+                    left = ExpressionAST::Assignment(
+                        Rc::new(RefCell::new(left)),
+                        Rc::new(RefCell::new(right)),
+                    );
                 } else {
                     let op_ast = BinOperatorAST::parse(tokens);
 
                     let right = ExpressionAST::parse_expression(tokens, op.get_precedence() + 1);
-                    left = ExpressionAST::BinaryOperator(op_ast, Rc::new(left), Rc::new(right));
+                    left = ExpressionAST::BinaryOperator(
+                        op_ast,
+                        Rc::new(RefCell::new(left)),
+                        Rc::new(RefCell::new(right)),
+                    );
                 }
 
                 let token_new = tokens.front();
@@ -274,6 +406,27 @@ impl ExpressionAST {
             }
         }
         left
+    }
+    fn resolve(&mut self, variable_map: &mut HashMap<String, String>) {
+        match self {
+            ExpressionAST::Assignment(left, right) => {
+                if let ExpressionAST::Var(_) = &*left.borrow() {
+                } else {
+                    panic!("Invalid lvalue {:?}", left)
+                }
+                left.borrow_mut().resolve(variable_map);
+                right.borrow_mut().resolve(variable_map);
+            }
+            ExpressionAST::Var(name) => name.resolve(variable_map, false),
+            ExpressionAST::UnaryOperator(_, expression) => {
+                expression.borrow_mut().resolve(variable_map)
+            }
+            ExpressionAST::BinaryOperator(_, left, right) => {
+                left.borrow_mut().resolve(variable_map);
+                right.borrow_mut().resolve(variable_map);
+            }
+            _ => {}
+        }
     }
 }
 

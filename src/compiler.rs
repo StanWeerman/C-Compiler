@@ -55,8 +55,14 @@ impl Driver {
 
         // Parser
         let mut parser = Parser::new();
-        let ast = parser.parse(&mut tokens, &self.options);
+        let mut ast = parser.parse(&mut tokens, &self.options);
         if self.options.option.parse {
+            return;
+        }
+
+        // Validate
+        parser.analyze(&mut ast, &self.options);
+        if self.options.option.validate {
             return;
         }
 
@@ -113,6 +119,7 @@ pub struct DriverOption {
     pub parse: bool,
     pub tacky: bool,
     pub codegen: bool,
+    pub validate: bool,
     pub s: bool,
     pub d: bool,
 }
@@ -124,6 +131,7 @@ impl DriverOption {
             parse: false,
             tacky: false,
             codegen: false,
+            validate: false,
             s: false,
             d: false,
         }
@@ -134,6 +142,7 @@ impl DriverOption {
             "--parse" => self.parse = true,
             "--tacky" => self.tacky = true,
             "--codegen" => self.codegen = true,
+            "--validate" => self.validate = true,
             "-S" => self.s = true,
             "-D" => self.d = true,
             _ => {}
