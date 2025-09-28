@@ -204,7 +204,7 @@ impl InstructionTAC {
             ExpressionAST::Var(val) => ValueTAC::Var(match val {
                 IdentifierAST::Identifier(val) => val.clone(),
             }),
-            ExpressionAST::Assignment(var, rhs) => {
+            ExpressionAST::Assignment(op, var, rhs) => {
                 let result =
                     InstructionTAC::tack(&rhs.borrow(), instructions, reg_count, label_count);
                 match *var.borrow() {
@@ -212,7 +212,18 @@ impl InstructionTAC {
                         let var = ValueTAC::Var(match val {
                             IdentifierAST::Identifier(val) => val.clone(),
                         });
-                        instructions.push(InstructionTAC::Copy(result, var.clone()));
+
+                        if let Some(op) = op {
+                            let tacky_op = BinOperatorTAC::tack(op);
+                            instructions.push(InstructionTAC::Binary(
+                                tacky_op,
+                                var.clone(),
+                                result.clone(),
+                                var.clone(),
+                            ));
+                        } else {
+                            instructions.push(InstructionTAC::Copy(result, var.clone()));
+                        }
 
                         var
                     }

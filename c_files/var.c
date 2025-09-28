@@ -1,5 +1,5 @@
 int main(void) {
-    int to_or = 1;
-    to_or |= 30;
-    return to_or;
+    int to_subtract = 10;
+    to_subtract -= 8;
+    return to_subtract;
 }

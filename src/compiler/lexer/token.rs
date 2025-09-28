@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use regex::Regex;
 
 #[derive(Clone, Debug)]
@@ -92,7 +94,25 @@ pub fn get_regex(token: &Token) -> Regex {
             Operator::Great => Regex::new(r#">"#).unwrap(),
             Operator::LessEqual => Regex::new(r#"<="#).unwrap(),
             Operator::GreatEqual => Regex::new(r#">="#).unwrap(),
-            Operator::Assign => Regex::new(r#"\="#).unwrap(),
+            Operator::Assign(op) => {
+                if let Some(op) = op {
+                    match &**op {
+                        Operator::Add => Regex::new(r#"\+\="#).unwrap(),
+                        Operator::Negate => Regex::new(r#"\-\="#).unwrap(),
+                        Operator::Mult => Regex::new(r#"\*\="#).unwrap(),
+                        Operator::Div => Regex::new(r#"\/\="#).unwrap(),
+                        Operator::Rem => Regex::new(r#"\%\="#).unwrap(),
+                        Operator::And => Regex::new(r#"\&\="#).unwrap(),
+                        Operator::Or => Regex::new(r#"\|="#).unwrap(),
+                        Operator::Xor => Regex::new(r#"\^\="#).unwrap(),
+                        Operator::Left => Regex::new(r#"<<\="#).unwrap(),
+                        Operator::Right => Regex::new(r#">>\="#).unwrap(),
+                        _ => panic!("Invalid Assign Lexed {:?}", op),
+                    }
+                } else {
+                    Regex::new(r#"\="#).unwrap()
+                }
+            }
         },
         Token::Comment(_) => Regex::new(r#"\/\/"#).unwrap(),
         Token::BlockCommentStart => Regex::new(r#"\/\*"#).unwrap(),
@@ -110,6 +130,18 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Keyword(Keyword::Void),
         Token::Keyword(Keyword::Return),
         Token::Operator(Operator::Complement),
+        // Compound Assignment
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Add)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Negate)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Mult)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Div)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Rem)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::And)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Or)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Xor)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Left)))),
+        Token::Operator(Operator::Assign(Some(Rc::new(Operator::Right)))),
+        // Operators
         Token::Operator(Operator::Negate),
         Token::Operator(Operator::Add),
         Token::Operator(Operator::Mult),
@@ -130,7 +162,7 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Operator(Operator::Not),
         Token::Operator(Operator::Less),
         Token::Operator(Operator::Great),
-        Token::Operator(Operator::Assign),
+        Token::Operator(Operator::Assign(None)),
         Token::Punctuation(Punctuation::OpenParenthesis),
         Token::Punctuation(Punctuation::CloseParenthesis),
         Token::Punctuation(Punctuation::OpenBrace),
@@ -199,7 +231,7 @@ pub enum Operator {
     Great,
     LessEqual,
     GreatEqual,
-    Assign,
+    Assign(Option<Rc<Operator>>),
 }
 
 impl Operator {
@@ -223,7 +255,7 @@ impl Operator {
             Operator::Great => 35,
             Operator::LessEqual => 35,
             Operator::GreatEqual => 35,
-            Operator::Assign => 1,
+            Operator::Assign(_) => 1,
             _ => 0,
         }
     }

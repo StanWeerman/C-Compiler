@@ -177,7 +177,7 @@ impl DeclarationAST {
                     );
 
                     let mut init = None;
-                    if let Token::Operator(Operator::Assign) =
+                    if let Token::Operator(Operator::Assign(None)) =
                         tokens.get(1).expect("Early End of File")
                     {
                         init = Some(ExpressionAST::parse_expression(tokens, 0));
@@ -250,7 +250,11 @@ pub enum ExpressionAST {
         Rc<RefCell<ExpressionAST>>,
         Rc<RefCell<ExpressionAST>>,
     ),
-    Assignment(Rc<RefCell<ExpressionAST>>, Rc<RefCell<ExpressionAST>>),
+    Assignment(
+        Option<BinOperatorAST>,
+        Rc<RefCell<ExpressionAST>>,
+        Rc<RefCell<ExpressionAST>>,
+    ),
 }
 
 impl fmt::Debug for ExpressionAST {
@@ -262,8 +266,8 @@ impl fmt::Debug for ExpressionAST {
             Self::BinaryOperator(op, left, right) => {
                 write!(f, "({:?} UnaryOperator({:?}), {:?})", left, op, right)
             }
-            Self::Assignment(left, right) => {
-                write!(f, "(Assign({:?}), {:?})", left, right)
+            Self::Assignment(op, left, right) => {
+                write!(f, "(Assign({:?}) {:?} {:?})", left, op, right)
             }
         }
     }
@@ -312,10 +316,16 @@ impl ExpressionAST {
 
         while let Token::Operator(op) = &token {
             if op.get_precedence() >= min_prec {
-                if Token::Operator(Operator::Assign) == token {
+                if let Token::Operator(Operator::Assign(ref op_ast)) = token {
+                    let op_ast = if let Some(op_ast) = op_ast {
+                        Some(BinOperatorAST::get_op(op_ast))
+                    } else {
+                        None
+                    };
                     tokens.pop_front();
                     let right = ExpressionAST::parse_expression(tokens, op.get_precedence());
                     left = ExpressionAST::Assignment(
+                        op_ast,
                         Rc::new(RefCell::new(left)),
                         Rc::new(RefCell::new(right)),
                     );
@@ -344,7 +354,7 @@ impl ExpressionAST {
     }
     fn resolve(&mut self, variable_map: &mut HashMap<String, String>) {
         match self {
-            ExpressionAST::Assignment(left, right) => {
+            ExpressionAST::Assignment(op, left, right) => {
                 if let ExpressionAST::Var(_) = &*left.borrow() {
                 } else {
                     panic!("Invalid lvalue {:?}", left)
@@ -466,5 +476,28 @@ impl BinOperatorAST {
             panic!("End of file too soon");
         };
         return return_val;
+    }
+    pub fn get_op(op: &Operator) -> BinOperatorAST {
+        match op {
+            Operator::Negate => BinOperatorAST::Sub,
+            Operator::Add => BinOperatorAST::Add,
+            Operator::Mult => BinOperatorAST::Mult,
+            Operator::Div => BinOperatorAST::Div,
+            Operator::Rem => BinOperatorAST::Rem,
+            Operator::And => BinOperatorAST::And,
+            Operator::Or => BinOperatorAST::Or,
+            Operator::Xor => BinOperatorAST::Xor,
+            Operator::Left => BinOperatorAST::Left,
+            Operator::Right => BinOperatorAST::Right,
+            Operator::LogicAnd => BinOperatorAST::LogicAnd,
+            Operator::LogicOr => BinOperatorAST::LogicOr,
+            Operator::Equal => BinOperatorAST::Equal,
+            Operator::NotEqual => BinOperatorAST::NotEqual,
+            Operator::Less => BinOperatorAST::Less,
+            Operator::Great => BinOperatorAST::Great,
+            Operator::LessEqual => BinOperatorAST::LessEqual,
+            Operator::GreatEqual => BinOperatorAST::GreatEqual,
+            _ => panic!("Not a binary operator:'{:?}'", op),
+        }
     }
 }
