@@ -2,7 +2,7 @@ use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
     fmt,
-    rc::{Rc, Weak},
+    rc::Rc,
 };
 
 use crate::compiler::lexer::token::{Keyword, Operator, Punctuation, Token};
@@ -291,9 +291,11 @@ impl ExpressionAST {
         } else if Token::Operator(Operator::Complement) == token
             || Token::Operator(Operator::Negate) == token
             || Token::Operator(Operator::Not) == token
+            || Token::Operator(Operator::Decrement) == token
+            || Token::Operator(Operator::Increment) == token
         {
             let op = UnOperatorAST::parse(tokens);
-            let inner_exp = Rc::new(RefCell::new(ExpressionAST::parse_factor(tokens)));
+            let inner_exp = Rc::new(RefCell::new(ExpressionAST::parse_expression(tokens, 59)));
             return ExpressionAST::UnaryOperator(op, inner_exp);
         } else if token == Token::Punctuation(Punctuation::OpenParenthesis) {
             tokens.pop_front();
@@ -314,9 +316,22 @@ impl ExpressionAST {
             token.unwrap().clone()
         };
 
+        println!("Tokens: {:?}", tokens);
+
         while let Token::Operator(op) = &token {
             if op.get_precedence() >= min_prec {
-                if let Token::Operator(Operator::Assign(ref op_ast)) = token {
+                if let Token::Operator(Operator::Increment) | Token::Operator(Operator::Decrement) =
+                    token
+                {
+                    // let op = UnOperatorAST::parse(tokens);
+                    let op = match op {
+                        Operator::Decrement => UnOperatorAST::PostDecrement,
+                        Operator::Increment => UnOperatorAST::PostIncrement,
+                        _ => panic!(),
+                    };
+                    tokens.pop_front();
+                    return ExpressionAST::UnaryOperator(op, Rc::new(RefCell::new(left)));
+                } else if let Token::Operator(Operator::Assign(ref op_ast)) = token {
                     let op_ast = if let Some(op_ast) = op_ast {
                         Some(BinOperatorAST::get_op(op_ast))
                     } else {
@@ -363,7 +378,19 @@ impl ExpressionAST {
                 right.borrow_mut().resolve(variable_map);
             }
             ExpressionAST::Var(name) => name.resolve(variable_map, false),
-            ExpressionAST::UnaryOperator(_, expression) => {
+            ExpressionAST::UnaryOperator(op, expression) => {
+                match op {
+                    UnOperatorAST::PostDecrement
+                    | UnOperatorAST::PostIncrement
+                    | UnOperatorAST::PreDecrement
+                    | UnOperatorAST::PreIncrement => {
+                        if let ExpressionAST::Var(_) = *expression.borrow() {
+                        } else {
+                            panic!("Inc/Dec applied to nonvar {:?}", self);
+                        }
+                    }
+                    _ => {}
+                }
                 expression.borrow_mut().resolve(variable_map)
             }
             ExpressionAST::BinaryOperator(_, left, right) => {
@@ -408,6 +435,10 @@ pub enum UnOperatorAST {
     Complement,
     Negate,
     Not,
+    PreDecrement,
+    PreIncrement,
+    PostDecrement,
+    PostIncrement,
 }
 
 impl UnOperatorAST {
@@ -417,6 +448,8 @@ impl UnOperatorAST {
                 Token::Operator(Operator::Complement) => UnOperatorAST::Complement,
                 Token::Operator(Operator::Negate) => UnOperatorAST::Negate,
                 Token::Operator(Operator::Not) => UnOperatorAST::Not,
+                Token::Operator(Operator::Decrement) => UnOperatorAST::PreDecrement,
+                Token::Operator(Operator::Increment) => UnOperatorAST::PreIncrement,
                 _ => panic!("Not a unary operator:'{:?}'", token),
             }
         } else {

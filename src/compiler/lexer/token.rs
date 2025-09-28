@@ -75,7 +75,6 @@ pub fn get_regex(token: &Token) -> Regex {
         Token::Operator(o) => match o {
             Operator::Complement => Regex::new(r#"~"#).unwrap(),
             Operator::Negate => Regex::new(r#"-"#).unwrap(),
-            Operator::Decrement => Regex::new(r#"--"#).unwrap(),
             Operator::Add => Regex::new(r#"\+"#).unwrap(),
             Operator::Mult => Regex::new(r#"\*"#).unwrap(),
             Operator::Div => Regex::new(r#"\/"#).unwrap(),
@@ -113,6 +112,8 @@ pub fn get_regex(token: &Token) -> Regex {
                     Regex::new(r#"\="#).unwrap()
                 }
             }
+            Operator::Increment => Regex::new(r#"\+\+"#).unwrap(),
+            Operator::Decrement => Regex::new(r#"--"#).unwrap(),
         },
         Token::Comment(_) => Regex::new(r#"\/\/"#).unwrap(),
         Token::BlockCommentStart => Regex::new(r#"\/\*"#).unwrap(),
@@ -142,6 +143,8 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Operator(Operator::Assign(Some(Rc::new(Operator::Left)))),
         Token::Operator(Operator::Assign(Some(Rc::new(Operator::Right)))),
         // Operators
+        Token::Operator(Operator::Increment),
+        Token::Operator(Operator::Decrement),
         Token::Operator(Operator::Negate),
         Token::Operator(Operator::Add),
         Token::Operator(Operator::Mult),
@@ -154,7 +157,6 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Operator(Operator::Xor),
         Token::Operator(Operator::Left),
         Token::Operator(Operator::Right),
-        Token::Operator(Operator::Decrement),
         Token::Operator(Operator::Equal),
         Token::Operator(Operator::NotEqual),
         Token::Operator(Operator::LessEqual),
@@ -217,6 +219,7 @@ pub enum Operator {
     Div,
     Rem,
     Decrement,
+    Increment,
     And,
     Or,
     Xor,
@@ -256,6 +259,7 @@ impl Operator {
             Operator::LessEqual => 35,
             Operator::GreatEqual => 35,
             Operator::Assign(_) => 1,
+            Operator::Complement | Operator::Not | Operator::Decrement | Operator::Increment => 60,
             _ => 0,
         }
     }

@@ -1,5 +1,7 @@
+/* Postfix operators have higher precedence than prefix */
+
 int main(void) {
-    int to_subtract = 10;
-    to_subtract -= 8;
-    return to_subtract;
+    int a = 1;
+    int b = !a++;
+    return (a == 2 && b == 0);
 }

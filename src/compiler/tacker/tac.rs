@@ -124,15 +124,48 @@ impl InstructionTAC {
     ) -> ValueTAC {
         match expression {
             ExpressionAST::Constant(val_type) => ValueTAC::Constant(get_value(val_type)),
-            ExpressionAST::UnaryOperator(op, exp) => {
-                let src = InstructionTAC::tack(&exp.borrow(), instructions, reg_count, label_count);
+            ExpressionAST::UnaryOperator(op, exp) => match op {
+                UnOperatorAST::PostDecrement | UnOperatorAST::PostIncrement => {
+                    let src =
+                        InstructionTAC::tack(&exp.borrow(), instructions, reg_count, label_count);
+                    let src_dst_name = make_temporary(reg_count);
+                    let src_dst = ValueTAC::Var(src_dst_name);
 
-                let dst_name = make_temporary(reg_count);
-                let dst = ValueTAC::Var(dst_name);
-                let tacky_op = UnOperatorTAC::tack(op);
-                instructions.push(InstructionTAC::Unary(tacky_op, src, dst.clone()));
-                return dst;
-            }
+                    instructions.push(InstructionTAC::Copy(src.clone(), src_dst.clone()));
+
+                    let dst_name = make_temporary(reg_count);
+                    let dst = ValueTAC::Var(dst_name);
+                    let tacky_op = UnOperatorTAC::tack(op);
+                    instructions.push(InstructionTAC::Unary(tacky_op, src.clone(), dst.clone()));
+
+                    instructions.push(InstructionTAC::Copy(dst, src.clone()));
+
+                    return src_dst;
+                }
+                UnOperatorAST::PreDecrement | UnOperatorAST::PreIncrement => {
+                    let src =
+                        InstructionTAC::tack(&exp.borrow(), instructions, reg_count, label_count);
+
+                    let dst_name = make_temporary(reg_count);
+                    let dst = ValueTAC::Var(dst_name);
+                    let tacky_op = UnOperatorTAC::tack(op);
+                    instructions.push(InstructionTAC::Unary(tacky_op, src.clone(), dst.clone()));
+
+                    instructions.push(InstructionTAC::Copy(dst.clone(), src.clone()));
+
+                    return dst;
+                }
+                _ => {
+                    let src =
+                        InstructionTAC::tack(&exp.borrow(), instructions, reg_count, label_count);
+
+                    let dst_name = make_temporary(reg_count);
+                    let dst = ValueTAC::Var(dst_name);
+                    let tacky_op = UnOperatorTAC::tack(op);
+                    instructions.push(InstructionTAC::Unary(tacky_op, src, dst.clone()));
+                    return dst;
+                }
+            },
             ExpressionAST::BinaryOperator(op, exp_1, exp_2) => match op {
                 BinOperatorAST::LogicAnd => {
                     let false_label =
@@ -271,6 +304,8 @@ pub enum UnOperatorTAC {
     Complement,
     Negate,
     Not,
+    Increment,
+    Decrement,
 }
 impl UnOperatorTAC {
     fn tack(operator: &UnOperatorAST) -> UnOperatorTAC {
@@ -278,6 +313,8 @@ impl UnOperatorTAC {
             UnOperatorAST::Complement => UnOperatorTAC::Complement,
             UnOperatorAST::Negate => UnOperatorTAC::Negate,
             UnOperatorAST::Not => UnOperatorTAC::Not,
+            UnOperatorAST::PreDecrement | UnOperatorAST::PostDecrement => UnOperatorTAC::Decrement,
+            UnOperatorAST::PreIncrement | UnOperatorAST::PostIncrement => UnOperatorTAC::Increment,
         }
     }
 }

@@ -565,6 +565,8 @@ impl InstructionAAST {
 pub enum UnOperatorAAST {
     Neg,
     Not,
+    Inc,
+    Dec,
 }
 impl UnOperatorAAST {
     fn generate(op: &UnOperatorTAC) -> UnOperatorAAST {
@@ -572,6 +574,9 @@ impl UnOperatorAAST {
             UnOperatorTAC::Complement => UnOperatorAAST::Not,
             UnOperatorTAC::Negate => UnOperatorAAST::Neg,
             UnOperatorTAC::Not => todo!(),
+            UnOperatorTAC::Increment => UnOperatorAAST::Inc,
+            UnOperatorTAC::Decrement => UnOperatorAAST::Dec,
+            _ => todo!(),
         }
     }
 
@@ -582,6 +587,12 @@ impl UnOperatorAAST {
                 .expect("Couldn't write to file"),
             UnOperatorAAST::Neg => writer
                 .write("\n\tnegl\t".as_bytes())
+                .expect("Couldn't write to file"),
+            UnOperatorAAST::Inc => writer
+                .write("\n\tincl\t".as_bytes())
+                .expect("Couldn't write to file"),
+            UnOperatorAAST::Dec => writer
+                .write("\n\tdecl\t".as_bytes())
                 .expect("Couldn't write to file"),
         };
     }
