@@ -61,14 +61,14 @@ impl Driver {
         }
 
         // Validate
-        parser.analyze(&mut ast, &self.options);
+        let var_count = parser.analyze(&mut ast, &self.options);
         if self.options.option.validate {
             return;
         }
 
         // TACKY (Three-Address_Code) TACKING (Generation)
         let mut tacker = Tacker::new();
-        let mut tac = tacker.tack(&ast, &self.options);
+        let mut tac = tacker.tack(&ast, var_count, &self.options);
         if self.options.option.tacky {
             return;
         }

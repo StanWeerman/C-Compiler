@@ -1,8 +1,8 @@
 use core::fmt;
 
 use crate::compiler::parser::ast::{
-    AST, BinOperatorAST, BlockItemAST, ExpressionAST, FunctionAST, IdentifierAST, StatementAST,
-    Type, UnOperatorAST,
+    AST, BinOperatorAST, BlockItemAST, DeclarationAST, ExpressionAST, FunctionAST, IdentifierAST,
+    StatementAST, Type, UnOperatorAST,
 };
 
 #[derive(Debug)]
@@ -11,9 +11,10 @@ pub enum TAC {
 }
 
 impl TAC {
-    pub fn tack(ast: &AST) -> TAC {
+    pub fn tack(ast: &AST, label_count: usize) -> TAC {
+        let mut label_count = label_count;
         match ast {
-            AST::Program(function) => TAC::Program(FunctionTAC::tack(function)),
+            AST::Program(function) => TAC::Program(FunctionTAC::tack(function, &mut label_count)),
         }
     }
 }
@@ -27,15 +28,15 @@ pub enum FunctionTAC {
 }
 
 impl FunctionTAC {
-    pub fn tack(function: &FunctionAST) -> FunctionTAC {
+    pub fn tack(function: &FunctionAST, label_count: &mut usize) -> FunctionTAC {
         match function {
             FunctionAST::Function {
                 name,
                 body,
                 ret_type,
             } => FunctionTAC::Function {
-                name: IdentifierTAC::tack(name),
-                instructions: InstructionTAC::tack_all(body),
+                name: IdentifierTAC::tack(name, label_count),
+                instructions: InstructionTAC::tack_all(body, label_count),
             },
         }
     }
@@ -47,7 +48,7 @@ pub enum IdentifierTAC {
 }
 
 impl IdentifierTAC {
-    fn tack(identifier: &IdentifierAST) -> IdentifierTAC {
+    fn tack(identifier: &IdentifierAST, label_count: &mut usize) -> IdentifierTAC {
         match identifier {
             IdentifierAST::Identifier(name) => IdentifierTAC::Identifier(name.clone()),
         }
@@ -73,9 +74,8 @@ pub enum InstructionTAC {
 }
 
 impl InstructionTAC {
-    fn tack_all(blocks: &Vec<BlockItemAST>) -> Vec<InstructionTAC> {
+    fn tack_all(blocks: &Vec<BlockItemAST>, label_count: &mut usize) -> Vec<InstructionTAC> {
         let mut reg_count = 0;
-        let mut label_count = 0;
         let mut instructions = Vec::new();
         for block in blocks {
             match block {
@@ -85,15 +85,35 @@ impl InstructionTAC {
                             expression,
                             &mut instructions,
                             &mut reg_count,
-                            &mut label_count,
+                            label_count,
                         );
                         instructions.push(InstructionTAC::Return((ret)));
                     }
-                    _ => todo!(),
+                    StatementAST::Expression(expression) => {
+                        InstructionTAC::tack(
+                            expression,
+                            &mut instructions,
+                            &mut reg_count,
+                            label_count,
+                        );
+                    }
+                    StatementAST::Null => {}
                 },
-                _ => todo!(),
+                BlockItemAST::D(declaration) => match declaration {
+                    DeclarationAST::Declaration { name, init } => {
+                        if let Some(init) = init {
+                            InstructionTAC::tack(
+                                init,
+                                &mut instructions,
+                                &mut reg_count,
+                                label_count,
+                            );
+                        }
+                    }
+                },
             }
         }
+        instructions.push(InstructionTAC::Return(ValueTAC::Constant(0)));
         return instructions;
     }
     fn tack(
@@ -181,7 +201,24 @@ impl InstructionTAC {
                     return dst;
                 }
             },
-            _ => todo!(),
+            ExpressionAST::Var(val) => ValueTAC::Var(match val {
+                IdentifierAST::Identifier(val) => val.clone(),
+            }),
+            ExpressionAST::Assignment(var, rhs) => {
+                let result =
+                    InstructionTAC::tack(&rhs.borrow(), instructions, reg_count, label_count);
+                match *var.borrow() {
+                    ExpressionAST::Var(ref val) => {
+                        let var = ValueTAC::Var(match val {
+                            IdentifierAST::Identifier(val) => val.clone(),
+                        });
+                        instructions.push(InstructionTAC::Copy(result, var.clone()));
+
+                        var
+                    }
+                    _ => panic!("Assignment Wrong"),
+                }
+            }
         }
     }
 }

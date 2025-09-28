@@ -9,8 +9,8 @@ impl Tacker {
     pub fn new() -> Tacker {
         Tacker {}
     }
-    pub fn tack(&mut self, ast: &AST, options: &Options) -> TAC {
-        let tac = TAC::tack(ast);
+    pub fn tack(&mut self, ast: &AST, var_count: usize, options: &Options) -> TAC {
+        let tac = TAC::tack(ast, var_count);
         if options.option.d {
             println!("{:#?}", tac);
         }

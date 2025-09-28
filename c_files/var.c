@@ -1,10 +1,5 @@
-#ifdef SUPPRESS_WARNINGS
-#ifndef __clang__
-#pragma GCC diagnostic ignored "-Wunused-value"
-#endif
-#endif
 int main(void) {
-    int a = 0;
-    1 || (a = 1);
-    return a;
+    int to_or = 1;
+    to_or |= 30;
+    return to_or;
 }

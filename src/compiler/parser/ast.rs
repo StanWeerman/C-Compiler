@@ -169,13 +169,20 @@ impl DeclarationAST {
         let return_val = if let Some(token) = tokens.pop_front() {
             match token {
                 Token::Keyword(Keyword::Int) => {
-                    let name = IdentifierAST::parse(tokens);
+                    let name = IdentifierAST::Identifier(
+                        match tokens.front().expect("End of file early") {
+                            Token::Identifier(val) => val.clone(),
+                            _ => panic!("No Identifier Found"),
+                        },
+                    );
+
                     let mut init = None;
                     if let Token::Operator(Operator::Assign) =
-                        tokens.front().expect("Early End of File")
+                        tokens.get(1).expect("Early End of File")
                     {
-                        tokens.pop_front();
                         init = Some(ExpressionAST::parse_expression(tokens, 0));
+                    } else {
+                        tokens.pop_front(); // Remove Identifier from tokens
                     }
                     DeclarationAST::Declaration { name, init }
                 }
@@ -198,78 +205,6 @@ impl DeclarationAST {
             }
         }
     }
-    // fn parse(tokens: &mut VecDeque<Token>) -> DeclarationAST {
-    //     let return_val = if let Some(token) = tokens.pop_front() {
-    //         match token {
-    //             Token::Keyword(Keyword::Int) => {
-    //                 let name = IdentifierAST::Identifier(
-    //                     match tokens.front().expect("End of file early") {
-    //                         Token::Identifier(val) => val.clone(),
-    //                         _ => panic!("No Identifier Found"),
-    //                     },
-    //                 );
-
-    //                 let mut init = None;
-    //                 // if let Token::Operator(Operator::Assign) =
-    //                 if let Token::Punctuation(Punctuation::Semicolon) =
-    //                     tokens.front().expect("Early End of File")
-    //                 {
-    //                     // expect(Token::Punctuation(Punctuation::Semicolon), tokens);
-
-    //                     // init = Some(ExpressionAST::parse_expression(tokens, 0));
-    //                 } else {
-    //                     init = Some(ExpressionAST::parse_expression(tokens, 0));
-    //                     // expect(Token::Punctuation(Punctuation::Semicolon), tokens);
-    //                 }
-    //                 DeclarationAST::Declaration { name, init }
-    //             }
-    //             _ => panic!("Uknown Statement"),
-    //         }
-    //     } else {
-    //         panic!();
-    //     };
-
-    //     expect(Token::Punctuation(Punctuation::Semicolon), tokens);
-
-    //     return_val
-    // }
-
-    // Possible alternative
-    // fn parse(tokens: &mut VecDeque<Token>) -> DeclarationAST {
-    //     let return_val = if let Some(token) = tokens.pop_front() {
-    //         match token {
-    //             Token::Keyword(Keyword::Int) => {
-    //                 let decl = ExpressionAST::parse_expression(tokens, 0);
-
-    //                 match decl {
-    //                     ExpressionAST::Assignment(left, right) => DeclarationAST::Declaration {
-    //                         name: match *left {
-    //                             ExpressionAST::Var(ref name) => name.clone(),
-    //                             _ => panic!("Not a correct Assignment"),
-    //                         },
-    //                         init: match *right {
-    //                             ExpressionAST::Assignment(ref left, ref right) => Some(
-    //                                 ExpressionAST::Assignment(Rc::clone(&left), Rc::clone(&right)),
-    //                             ),
-    //                             _ => None,
-    //                         },
-    //                     },
-    //                     ExpressionAST::Var(name) => DeclarationAST::Declaration {
-    //                         name: name.clone(),
-    //                         init: None,
-    //                     },
-    //                     _ => panic!("Not an Assignment {:?}", decl),
-    //                 }
-    //             }
-    //             _ => panic!("Uknown Statement"),
-    //         }
-    //     } else {
-    //         panic!();
-    //     };
-    //     expect(Token::Punctuation(Punctuation::Semicolon), tokens);
-    //     return_val
-    // }
-    // }
 }
 
 #[derive(Debug)]

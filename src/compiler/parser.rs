@@ -21,11 +21,12 @@ impl Parser {
     }
 
     // Semantic analysis
-    pub fn analyze(&mut self, ast: &mut AST, options: &Options) {
+    pub fn analyze(&mut self, ast: &mut AST, options: &Options) -> usize {
         // Variable Resolution
         let var_count = ast.resolve();
         if options.option.d {
             println!("{:#?}", ast);
         }
+        var_count
     }
 }
