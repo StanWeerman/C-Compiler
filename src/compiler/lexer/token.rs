@@ -64,6 +64,8 @@ pub fn get_regex(token: &Token) -> Regex {
             Keyword::Int => Regex::new(r#"int\b"#).unwrap(),
             Keyword::Void => Regex::new(r#"void\b"#).unwrap(),
             Keyword::Return => Regex::new(r#"return\b"#).unwrap(),
+            Keyword::If => Regex::new(r#"if\b"#).unwrap(),
+            Keyword::Else => Regex::new(r#"else\b"#).unwrap(),
         },
         Token::Punctuation(p) => match p {
             Punctuation::OpenParenthesis => Regex::new(r#"\("#).unwrap(),
@@ -114,6 +116,8 @@ pub fn get_regex(token: &Token) -> Regex {
             }
             Operator::Increment => Regex::new(r#"\+\+"#).unwrap(),
             Operator::Decrement => Regex::new(r#"--"#).unwrap(),
+            Operator::Question => Regex::new(r#"\?"#).unwrap(),
+            Operator::Colon => Regex::new(r#":"#).unwrap(),
         },
         Token::Comment(_) => Regex::new(r#"\/\/"#).unwrap(),
         Token::BlockCommentStart => Regex::new(r#"\/\*"#).unwrap(),
@@ -127,6 +131,8 @@ pub fn get_token_regexes() -> Vec<Token> {
         // Token::BlockCommentStart,
         // Token::BlockCommentEnd,
         Token::Constant(0),
+        Token::Keyword(Keyword::If),
+        Token::Keyword(Keyword::Else),
         Token::Keyword(Keyword::Int),
         Token::Keyword(Keyword::Void),
         Token::Keyword(Keyword::Return),
@@ -143,6 +149,8 @@ pub fn get_token_regexes() -> Vec<Token> {
         Token::Operator(Operator::Assign(Some(Rc::new(Operator::Left)))),
         Token::Operator(Operator::Assign(Some(Rc::new(Operator::Right)))),
         // Operators
+        Token::Operator(Operator::Question),
+        Token::Operator(Operator::Colon),
         Token::Operator(Operator::Increment),
         Token::Operator(Operator::Decrement),
         Token::Operator(Operator::Negate),
@@ -190,6 +198,8 @@ pub enum Keyword {
     Int,
     Void,
     Return,
+    If,
+    Else,
 }
 // impl Keyword {
 //     pub fn get_regex(&self) -> Regex {
@@ -235,6 +245,8 @@ pub enum Operator {
     LessEqual,
     GreatEqual,
     Assign(Option<Rc<Operator>>),
+    Question,
+    Colon,
 }
 
 impl Operator {
@@ -260,6 +272,7 @@ impl Operator {
             Operator::GreatEqual => 35,
             Operator::Assign(_) => 1,
             Operator::Complement | Operator::Not | Operator::Decrement | Operator::Increment => 60,
+            Operator::Question => 3,
             _ => 0,
         }
     }

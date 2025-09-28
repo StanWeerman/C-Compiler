@@ -211,6 +211,11 @@ impl DeclarationAST {
 pub enum StatementAST {
     Return(ExpressionAST),
     Expression(ExpressionAST),
+    If {
+        condition: ExpressionAST,
+        then: Rc<StatementAST>,
+        els: Option<Rc<StatementAST>>,
+    },
     Null,
 }
 
@@ -220,15 +225,41 @@ impl StatementAST {
             match token {
                 Token::Keyword(Keyword::Return) => {
                     tokens.pop_front().expect("Early end of file");
-                    StatementAST::Return(ExpressionAST::parse_expression(tokens, 0))
+                    let ret = StatementAST::Return(ExpressionAST::parse_expression(tokens, 0));
+                    expect(Token::Punctuation(Punctuation::Semicolon), tokens);
+                    ret
                 }
-                Token::Punctuation(Punctuation::Semicolon) => StatementAST::Null,
-                _ => StatementAST::Expression(ExpressionAST::parse_expression(tokens, 0)),
+                Token::Keyword(Keyword::If) => {
+                    tokens.pop_front().expect("Early end of file");
+                    expect(Token::Punctuation(Punctuation::OpenParenthesis), tokens);
+                    let condition = ExpressionAST::parse_expression(tokens, 0);
+                    expect(Token::Punctuation(Punctuation::CloseParenthesis), tokens);
+                    StatementAST::If {
+                        condition,
+                        then: Rc::new(StatementAST::parse(tokens)),
+                        els: if let Token::Keyword(Keyword::Else) =
+                            tokens.front().expect("Early end of file")
+                        {
+                            tokens.pop_front().expect("Early end of file");
+                            Some(Rc::new(StatementAST::parse(tokens)))
+                        } else {
+                            None
+                        },
+                    }
+                }
+                Token::Punctuation(Punctuation::Semicolon) => {
+                    expect(Token::Punctuation(Punctuation::Semicolon), tokens);
+                    StatementAST::Null
+                }
+                _ => {
+                    let ret = StatementAST::Expression(ExpressionAST::parse_expression(tokens, 0));
+                    expect(Token::Punctuation(Punctuation::Semicolon), tokens);
+                    ret
+                }
             }
         } else {
             panic!();
         };
-        expect(Token::Punctuation(Punctuation::Semicolon), tokens);
         return_val
     }
     fn resolve(&mut self, variable_map: &mut HashMap<String, String>) {
@@ -255,6 +286,12 @@ pub enum ExpressionAST {
         Rc<RefCell<ExpressionAST>>,
         Rc<RefCell<ExpressionAST>>,
     ),
+    // Condition ? First : Second
+    Conditional(
+        Rc<RefCell<ExpressionAST>>,
+        Rc<RefCell<ExpressionAST>>,
+        Rc<RefCell<ExpressionAST>>,
+    ),
 }
 
 impl fmt::Debug for ExpressionAST {
@@ -268,6 +305,9 @@ impl fmt::Debug for ExpressionAST {
             }
             Self::Assignment(op, left, right) => {
                 write!(f, "(Assign({:?}) {:?} {:?})", left, op, right)
+            }
+            Self::Conditional(condition, one, two) => {
+                write!(f, "(({:?}) {:?} : {:?})", condition, one, two)
             }
         }
     }
@@ -316,14 +356,11 @@ impl ExpressionAST {
             token.unwrap().clone()
         };
 
-        println!("Tokens: {:?}", tokens);
-
         while let Token::Operator(op) = &token {
             if op.get_precedence() >= min_prec {
                 if let Token::Operator(Operator::Increment) | Token::Operator(Operator::Decrement) =
                     token
                 {
-                    // let op = UnOperatorAST::parse(tokens);
                     let op = match op {
                         Operator::Decrement => UnOperatorAST::PostDecrement,
                         Operator::Increment => UnOperatorAST::PostIncrement,
@@ -342,6 +379,23 @@ impl ExpressionAST {
                     left = ExpressionAST::Assignment(
                         op_ast,
                         Rc::new(RefCell::new(left)),
+                        Rc::new(RefCell::new(right)),
+                    );
+                } else if let Token::Operator(Operator::Question) = token {
+                    // parse_conditional_middle
+
+                    expect(Token::Operator(Operator::Question), tokens);
+                    println!("Tokens: {:?}", tokens);
+
+                    let middle = ExpressionAST::parse_expression(tokens, 1);
+                    println!("Tokens: {:?}", tokens);
+
+                    expect(Token::Operator(Operator::Colon), tokens);
+
+                    let right = ExpressionAST::parse_expression(tokens, op.get_precedence());
+                    left = ExpressionAST::Conditional(
+                        Rc::new(RefCell::new(left)),
+                        Rc::new(RefCell::new(middle)),
                         Rc::new(RefCell::new(right)),
                     );
                 } else {

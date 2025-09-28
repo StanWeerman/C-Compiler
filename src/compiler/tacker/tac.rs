@@ -80,6 +80,7 @@ impl InstructionTAC {
         for block in blocks {
             match block {
                 BlockItemAST::S(statement) => match statement {
+                    _ => todo!(),
                     StatementAST::Return(expression) => {
                         let ret = InstructionTAC::tack(
                             expression,
@@ -123,6 +124,7 @@ impl InstructionTAC {
         label_count: &mut usize,
     ) -> ValueTAC {
         match expression {
+            _ => todo!(),
             ExpressionAST::Constant(val_type) => ValueTAC::Constant(get_value(val_type)),
             ExpressionAST::UnaryOperator(op, exp) => match op {
                 UnOperatorAST::PostDecrement | UnOperatorAST::PostIncrement => {
