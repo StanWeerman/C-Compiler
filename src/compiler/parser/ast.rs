@@ -213,8 +213,8 @@ pub enum StatementAST {
     Expression(ExpressionAST),
     If {
         condition: ExpressionAST,
-        then: Rc<StatementAST>,
-        els: Option<Rc<StatementAST>>,
+        then: Rc<RefCell<StatementAST>>,
+        els: Option<Rc<RefCell<StatementAST>>>,
     },
     Null,
 }
@@ -236,12 +236,12 @@ impl StatementAST {
                     expect(Token::Punctuation(Punctuation::CloseParenthesis), tokens);
                     StatementAST::If {
                         condition,
-                        then: Rc::new(StatementAST::parse(tokens)),
+                        then: Rc::new(RefCell::new(StatementAST::parse(tokens))),
                         els: if let Token::Keyword(Keyword::Else) =
                             tokens.front().expect("Early end of file")
                         {
                             tokens.pop_front().expect("Early end of file");
-                            Some(Rc::new(StatementAST::parse(tokens)))
+                            Some(Rc::new(RefCell::new(StatementAST::parse(tokens))))
                         } else {
                             None
                         },
@@ -266,6 +266,17 @@ impl StatementAST {
         match self {
             StatementAST::Return(exp) => exp.resolve(variable_map),
             StatementAST::Expression(exp) => exp.resolve(variable_map),
+            StatementAST::If {
+                condition,
+                then,
+                els,
+            } => {
+                condition.resolve(variable_map);
+                then.borrow_mut().resolve(variable_map);
+                if let Some(els) = els {
+                    els.borrow_mut().resolve(variable_map);
+                }
+            }
             _ => {}
         }
     }
@@ -450,6 +461,11 @@ impl ExpressionAST {
             ExpressionAST::BinaryOperator(_, left, right) => {
                 left.borrow_mut().resolve(variable_map);
                 right.borrow_mut().resolve(variable_map);
+            }
+            ExpressionAST::Conditional(condition, first, second) => {
+                condition.borrow_mut().resolve(variable_map);
+                first.borrow_mut().resolve(variable_map);
+                second.borrow_mut().resolve(variable_map);
             }
             _ => {}
         }
