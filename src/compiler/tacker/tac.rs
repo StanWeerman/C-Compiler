@@ -79,31 +79,16 @@ impl InstructionTAC {
         let mut instructions = Vec::new();
         for block in blocks {
             match block {
-                BlockItemAST::S(statement) => match statement {
-                    _ => todo!(),
-                    StatementAST::Return(expression) => {
-                        let ret = InstructionTAC::tack(
-                            expression,
-                            &mut instructions,
-                            &mut reg_count,
-                            label_count,
-                        );
-                        instructions.push(InstructionTAC::Return((ret)));
-                    }
-                    StatementAST::Expression(expression) => {
-                        InstructionTAC::tack(
-                            expression,
-                            &mut instructions,
-                            &mut reg_count,
-                            label_count,
-                        );
-                    }
-                    StatementAST::Null => {}
-                },
+                BlockItemAST::S(statement) => InstructionTAC::tack_statement(
+                    statement,
+                    &mut instructions,
+                    &mut reg_count,
+                    label_count,
+                ),
                 BlockItemAST::D(declaration) => match declaration {
                     DeclarationAST::Declaration { name, init } => {
                         if let Some(init) = init {
-                            InstructionTAC::tack(
+                            InstructionTAC::tack_expression(
                                 init,
                                 &mut instructions,
                                 &mut reg_count,
@@ -117,19 +102,122 @@ impl InstructionTAC {
         instructions.push(InstructionTAC::Return(ValueTAC::Constant(0)));
         return instructions;
     }
-    fn tack(
+    fn tack_statement(
+        statement: &StatementAST,
+        instructions: &mut Vec<InstructionTAC>,
+        reg_count: &mut usize,
+        label_count: &mut usize,
+    ) {
+        match statement {
+            StatementAST::Return(expression) => {
+                let ret = InstructionTAC::tack_expression(
+                    expression,
+                    instructions,
+                    reg_count,
+                    label_count,
+                );
+                instructions.push(InstructionTAC::Return((ret)));
+            }
+            StatementAST::Expression(expression) => {
+                InstructionTAC::tack_expression(expression, instructions, reg_count, label_count);
+            }
+            StatementAST::If {
+                condition,
+                then,
+                els,
+            } => {
+                let else_label = IdentifierTAC::Identifier(format!("if_else{}", label_count));
+                let end_label = IdentifierTAC::Identifier(format!("if_end{}", label_count));
+                *label_count += 1;
+
+                let condition = InstructionTAC::tack_expression(
+                    condition,
+                    instructions,
+                    reg_count,
+                    label_count,
+                );
+                instructions.push(InstructionTAC::JumpIfZero(condition, else_label.clone()));
+
+                InstructionTAC::tack_statement(
+                    &then.borrow(),
+                    instructions,
+                    reg_count,
+                    label_count,
+                );
+                if let Some(els) = els {
+                    instructions.push(InstructionTAC::Jump(end_label.clone()));
+                    instructions.push(InstructionTAC::Label(else_label));
+
+                    InstructionTAC::tack_statement(
+                        &els.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
+                    instructions.push(InstructionTAC::Label(end_label));
+                } else {
+                    instructions.push(InstructionTAC::Label(else_label));
+                }
+            }
+            StatementAST::Null => {}
+        };
+    }
+    fn tack_expression(
         expression: &ExpressionAST,
         instructions: &mut Vec<InstructionTAC>,
         reg_count: &mut usize,
         label_count: &mut usize,
     ) -> ValueTAC {
         match expression {
-            _ => todo!(),
+            ExpressionAST::Conditional(condition, first, second) => {
+                let second_label =
+                    IdentifierTAC::Identifier(format!("conditional_second{}", label_count));
+                let end_label =
+                    IdentifierTAC::Identifier(format!("conditional_end{}", label_count));
+                *label_count += 1;
+
+                let dst_name = make_temporary(reg_count);
+                let result = ValueTAC::Var(dst_name);
+
+                let condition = InstructionTAC::tack_expression(
+                    &condition.borrow(),
+                    instructions,
+                    reg_count,
+                    label_count,
+                );
+                instructions.push(InstructionTAC::JumpIfZero(condition, second_label.clone()));
+
+                let value_1 = InstructionTAC::tack_expression(
+                    &first.borrow(),
+                    instructions,
+                    reg_count,
+                    label_count,
+                );
+                instructions.push(InstructionTAC::Copy(value_1, result.clone()));
+                instructions.push(InstructionTAC::Jump(end_label.clone()));
+
+                instructions.push(InstructionTAC::Label(second_label));
+
+                let value_2 = InstructionTAC::tack_expression(
+                    &second.borrow(),
+                    instructions,
+                    reg_count,
+                    label_count,
+                );
+                instructions.push(InstructionTAC::Copy(value_2, result.clone()));
+
+                instructions.push(InstructionTAC::Label(end_label));
+                result
+            }
             ExpressionAST::Constant(val_type) => ValueTAC::Constant(get_value(val_type)),
             ExpressionAST::UnaryOperator(op, exp) => match op {
                 UnOperatorAST::PostDecrement | UnOperatorAST::PostIncrement => {
-                    let src =
-                        InstructionTAC::tack(&exp.borrow(), instructions, reg_count, label_count);
+                    let src = InstructionTAC::tack_expression(
+                        &exp.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
                     let src_dst_name = make_temporary(reg_count);
                     let src_dst = ValueTAC::Var(src_dst_name);
 
@@ -145,8 +233,12 @@ impl InstructionTAC {
                     return src_dst;
                 }
                 UnOperatorAST::PreDecrement | UnOperatorAST::PreIncrement => {
-                    let src =
-                        InstructionTAC::tack(&exp.borrow(), instructions, reg_count, label_count);
+                    let src = InstructionTAC::tack_expression(
+                        &exp.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
 
                     let dst_name = make_temporary(reg_count);
                     let dst = ValueTAC::Var(dst_name);
@@ -158,8 +250,12 @@ impl InstructionTAC {
                     return dst;
                 }
                 _ => {
-                    let src =
-                        InstructionTAC::tack(&exp.borrow(), instructions, reg_count, label_count);
+                    let src = InstructionTAC::tack_expression(
+                        &exp.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
 
                     let dst_name = make_temporary(reg_count);
                     let dst = ValueTAC::Var(dst_name);
@@ -178,12 +274,20 @@ impl InstructionTAC {
                     let dst_name = make_temporary(reg_count);
                     let result = ValueTAC::Var(dst_name);
 
-                    let value_1 =
-                        InstructionTAC::tack(&exp_1.borrow(), instructions, reg_count, label_count);
+                    let value_1 = InstructionTAC::tack_expression(
+                        &exp_1.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
                     instructions.push(InstructionTAC::JumpIfZero(value_1, false_label.clone()));
 
-                    let value_2 =
-                        InstructionTAC::tack(&exp_2.borrow(), instructions, reg_count, label_count);
+                    let value_2 = InstructionTAC::tack_expression(
+                        &exp_2.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
                     instructions.push(InstructionTAC::JumpIfZero(value_2, false_label.clone()));
 
                     instructions.push(InstructionTAC::Copy(ValueTAC::Constant(1), result.clone()));
@@ -201,12 +305,20 @@ impl InstructionTAC {
                     let dst_name = make_temporary(reg_count);
                     let result = ValueTAC::Var(dst_name);
 
-                    let value_1 =
-                        InstructionTAC::tack(&exp_1.borrow(), instructions, reg_count, label_count);
+                    let value_1 = InstructionTAC::tack_expression(
+                        &exp_1.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
                     instructions.push(InstructionTAC::JumpIfNotZero(value_1, true_label.clone()));
 
-                    let value_2 =
-                        InstructionTAC::tack(&exp_2.borrow(), instructions, reg_count, label_count);
+                    let value_2 = InstructionTAC::tack_expression(
+                        &exp_2.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
                     instructions.push(InstructionTAC::JumpIfNotZero(value_2, true_label.clone()));
 
                     instructions.push(InstructionTAC::Copy(ValueTAC::Constant(0), result.clone()));
@@ -217,10 +329,18 @@ impl InstructionTAC {
                     result
                 }
                 _ => {
-                    let value_1 =
-                        InstructionTAC::tack(&exp_1.borrow(), instructions, reg_count, label_count);
-                    let value_2 =
-                        InstructionTAC::tack(&exp_2.borrow(), instructions, reg_count, label_count);
+                    let value_1 = InstructionTAC::tack_expression(
+                        &exp_1.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
+                    let value_2 = InstructionTAC::tack_expression(
+                        &exp_2.borrow(),
+                        instructions,
+                        reg_count,
+                        label_count,
+                    );
 
                     let dst_name = make_temporary(reg_count);
                     let dst = ValueTAC::Var(dst_name);
@@ -240,8 +360,12 @@ impl InstructionTAC {
                 IdentifierAST::Identifier(val) => val.clone(),
             }),
             ExpressionAST::Assignment(op, var, rhs) => {
-                let result =
-                    InstructionTAC::tack(&rhs.borrow(), instructions, reg_count, label_count);
+                let result = InstructionTAC::tack_expression(
+                    &rhs.borrow(),
+                    instructions,
+                    reg_count,
+                    label_count,
+                );
                 match *var.borrow() {
                     ExpressionAST::Var(ref val) => {
                         let var = ValueTAC::Var(match val {
